@@ -1,0 +1,1255 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mô hình VTC Merchandise</title>
+<meta name="description" content="Mô hình hệ sinh thái merchandise di sản Việt Nam do VTC dẫn dắt.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@300;400;500;600;700&family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --chàm:#0B1F4B;      /* nền xanh chàm */
+  --chàm-2:#132D63;
+  --chàm-3:#1C3D7E;
+  --vtc:#2A53A3;       /* xanh VTC */
+  --đồng:#C9974A;      /* đồng thau trống đồng */
+  --đồng-sáng:#E9C98C;
+  --ngọc:#94C4B2;      /* men ngọc */
+  --giấy:#ECEFF5;
+  --mực:#14204A;
+  --đỏ:#D2553F;
+  --chữ-mờ:rgba(236,239,245,.66);
+  --serif:"Fraunces",Georgia,serif;
+  --sans:"Be Vietnam Pro",system-ui,sans-serif;
+  --ease:cubic-bezier(.2,.7,.2,1);
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;background:#071637;overflow:hidden}
+body{font-family:var(--sans);color:var(--giấy);-webkit-font-smoothing:antialiased}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+:focus-visible{outline:2px solid var(--đồng-sáng);outline-offset:3px;border-radius:6px}
+
+/* ---------- sân khấu 16:9 ---------- */
+#viewport{position:fixed;inset:0}
+#stage{position:absolute;left:50%;top:50%;width:1600px;height:900px;transform-origin:center;overflow:hidden;border-radius:4px;box-shadow:0 30px 80px rgba(0,0,0,.45)}
+.slide{position:absolute;inset:0;padding:72px 88px 96px;background:var(--chàm);visibility:hidden;clip-path:circle(0% at var(--ox,50%) var(--oy,50%));transition:clip-path .9s var(--ease),visibility 0s .9s}
+.slide.active{visibility:visible;clip-path:circle(150% at var(--ox,50%) var(--oy,50%));transition:clip-path .9s var(--ease);z-index:2}
+.slide.leaving{visibility:visible;clip-path:circle(150% at 50% 50%);z-index:1;transition:none}
+.slide.giấy{background:var(--giấy);color:var(--mực)}
+.slide.giấy .lead,.slide.giấy .muted{color:#4A5578}
+
+h1,h2{font-family:var(--serif);font-weight:600;letter-spacing:-.01em;line-height:1.08}
+h2{font-size:52px;max-width:32ch}
+.lead{font-size:20px;line-height:1.55;color:var(--chữ-mờ);max-width:62ch;margin-top:14px}
+.muted{color:var(--chữ-mờ)}
+.kicker{font-size:15px;font-weight:600;color:var(--đồng);margin-bottom:14px;letter-spacing:.02em}
+.giấy .kicker{color:#9A6A24}
+
+/* các phần tử xuất hiện khi vào slide (chỉ một nhịp, theo thứ tự) */
+.slide [data-in]{opacity:0;transform:translateY(14px);transition:opacity .6s var(--ease),transform .6s var(--ease)}
+.slide.shown [data-in]{opacity:1;transform:none}
+.slide.shown [data-in="2"]{transition-delay:.12s}.slide.shown [data-in="3"]{transition-delay:.24s}
+.slide.shown [data-in="4"]{transition-delay:.36s}.slide.shown [data-in="5"]{transition-delay:.48s}
+
+/* ---------- thanh điều khiển ---------- */
+#bar{position:absolute;left:0;right:0;bottom:0;height:64px;display:flex;align-items:center;gap:18px;padding:0 28px;z-index:20;pointer-events:none}
+#bar>*{pointer-events:auto}
+.logo{height:26px;filter:brightness(0) invert(1);opacity:.9}
+.giấy-bar .logo{filter:none}
+#ticks{display:flex;gap:6px;flex:1;justify-content:center}
+#ticks button{width:26px;height:44px;display:grid;place-items:center}
+#ticks button::before{content:"";width:100%;height:3px;border-radius:2px;background:currentColor;opacity:.25;transition:opacity .3s,background .3s,transform .3s}
+#ticks button:hover::before{opacity:.6;transform:scaleY(1.6)}
+#ticks button.on::before{opacity:1;background:var(--đồng)}
+.ctl{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;border:1px solid rgba(255,255,255,.22);transition:background .2s,transform .15s,border-color .2s}
+.ctl:hover{background:rgba(255,255,255,.1);border-color:var(--đồng)}
+.ctl:active{transform:scale(.92)}
+.giấy-bar .ctl{border-color:rgba(20,32,74,.25)}
+.giấy-bar .ctl:hover{background:rgba(20,32,74,.06)}
+.ctl svg{width:18px;height:18px}
+#count{font-variant-numeric:tabular-nums;font-size:14px;min-width:64px;text-align:right;opacity:.8}
+#bar.giấy-bar{color:var(--mực)}
+
+/* ---------- toàn cảnh ---------- */
+#overview{position:absolute;inset:0;z-index:40;background:rgba(9,18,51,.94);backdrop-filter:blur(6px);padding:64px 88px;display:none;flex-direction:column;gap:28px}
+#overview.open{display:flex;animation:fade .3s var(--ease)}
+@keyframes fade{from{opacity:0}}
+#overview h3{font-family:var(--serif);font-size:34px;font-weight:600}
+#ov-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:14px}
+#ov-grid button{text-align:left;padding:18px 20px;border-radius:12px;background:var(--chàm-2);border:1px solid rgba(255,255,255,.08);min-height:96px;display:flex;flex-direction:column;gap:8px;transition:transform .2s var(--ease),border-color .2s}
+#ov-grid button:hover{transform:translateY(-2px);border-color:var(--đồng)}
+#ov-grid b{font-size:13px;color:var(--đồng)}#ov-grid span{font-size:17px;font-weight:500;line-height:1.3}
+#ov-grid button.on{border-color:var(--đồng);background:var(--chàm-3)}
+
+/* ---------- trống đồng ---------- */
+.drum{position:absolute;pointer-events:none}
+.drum svg{width:100%;height:100%;overflow:visible}
+
+/* ===== 1. Bìa ===== */
+#s-cover{padding:0;background:radial-gradient(120% 90% at 78% 50%,var(--chàm-3) 0%,var(--chàm) 55%,#08183D 100%)}
+#s-cover .drum{width:980px;height:980px;right:-250px;top:-40px}
+#s-cover .txt{position:absolute;left:88px;top:150px;width:760px}
+#s-cover h1{font-size:104px;line-height:.98;letter-spacing:-.025em}
+#s-cover h1 span{display:block;color:var(--đồng-sáng)}
+#s-cover .lead{font-size:23px;margin-top:30px;max-width:30ch}
+.hint{margin-top:56px;display:inline-flex;align-items:center;gap:14px;font-size:15px;color:var(--chữ-mờ)}
+.key{display:inline-grid;place-items:center;min-width:34px;height:34px;padding:0 8px;border:1px solid rgba(255,255,255,.3);border-radius:8px;font-size:14px;color:var(--giấy)}
+.cover-logo{position:absolute;left:88px;top:64px;height:44px;filter:brightness(0) invert(1)}
+
+/* ===== 2. Vấn đề ===== */
+.split{display:grid;grid-template-columns:520px 1fr;gap:64px;margin-top:36px;height:600px}
+.plist{display:flex;flex-direction:column;gap:8px}
+.pitem{display:grid;grid-template-columns:56px 1fr;align-items:center;text-align:left;padding:18px 20px;border-radius:14px;border:1px solid rgba(255,255,255,.08);background:rgba(255,255,255,.02);transition:background .25s,border-color .25s,transform .2s var(--ease)}
+.pitem:hover{transform:translateX(4px);border-color:rgba(201,151,74,.5)}
+.pitem.on{background:var(--chàm-2);border-color:var(--đồng)}
+.pitem b{font-family:var(--serif);font-size:26px;color:var(--đồng);font-weight:600}
+.pitem span{font-size:20px;font-weight:500}
+.pdetail{position:relative;border-radius:22px;background:var(--chàm-2);padding:44px 48px;overflow:hidden}
+.pdetail .pane{position:absolute;inset:44px 48px;opacity:0;transform:translateY(10px);transition:opacity .45s var(--ease),transform .45s var(--ease);pointer-events:none}
+.pdetail .pane.on{opacity:1;transform:none;pointer-events:auto}
+.pane h3{font-family:var(--serif);font-size:38px;font-weight:600;margin-bottom:12px}
+.pane p{font-size:20px;line-height:1.55;color:var(--chữ-mờ);max-width:46ch}
+.big{font-family:var(--serif);font-size:120px;line-height:1;color:var(--đồng-sáng);font-weight:600;font-variant-numeric:tabular-nums}
+.bars{margin-top:30px;display:flex;flex-direction:column;gap:22px;max-width:620px}
+.bar-row{display:grid;grid-template-columns:1fr 90px;gap:16px;align-items:center}
+.bar-row .track{grid-column:1/-1;height:14px;border-radius:8px;background:rgba(255,255,255,.08);overflow:hidden}
+.bar-row .fill{height:100%;width:0;background:linear-gradient(90deg,var(--đồng),var(--đồng-sáng));border-radius:8px;transition:width 1.2s var(--ease)}
+.bar-row strong{font-family:var(--serif);font-size:30px;text-align:right;color:var(--đồng-sáng)}
+.bar-row span{font-size:18px;color:var(--chữ-mờ)}
+.four{position:relative;height:300px;margin-top:30px}
+.four .n{position:absolute;width:170px;height:76px;border-radius:40px;display:grid;place-items:center;background:var(--chàm-3);border:1px solid rgba(255,255,255,.15);font-weight:600;font-size:18px;transition:transform 1.1s var(--ease)}
+.four svg{position:absolute;inset:0;width:100%;height:100%}
+.four line{stroke:var(--đỏ);stroke-width:2;stroke-dasharray:6 8;animation:dash 1.4s linear infinite}
+@keyframes dash{to{stroke-dashoffset:-28}}
+.cross{position:absolute;width:30px;height:30px;border-radius:50%;background:var(--đỏ);display:grid;place-items:center;color:#fff;font-weight:700;font-size:16px}
+.tri{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-top:34px}
+.tri div{padding:22px;border-radius:14px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.1)}
+.tri b{display:block;font-size:22px;margin-bottom:8px;color:var(--đồng-sáng)}
+.tri span{font-size:17px;color:var(--chữ-mờ);line-height:1.45}
+.law{display:flex;flex-wrap:wrap;gap:10px;margin-top:30px;max-width:620px}
+.law span{padding:12px 18px;border-radius:30px;border:1px solid rgba(255,255,255,.2);font-size:17px}
+.law span.k{border-color:var(--đỏ);color:#FFB7A8}
+
+/* ===== 3. Vị thế ===== */
+.pillars{display:grid;grid-template-columns:repeat(3,1fr);gap:22px;margin-top:44px}
+.pillar{position:relative;border-radius:22px;padding:38px 34px 34px;background:#fff;color:var(--mực);min-height:470px;overflow:hidden;box-shadow:0 1px 0 rgba(20,32,74,.08);transition:transform .25s var(--ease),box-shadow .25s}
+.pillar::before{content:"";position:absolute;inset:0;background:radial-gradient(380px circle at var(--mx,50%) var(--my,50%),rgba(201,151,74,.18),transparent 60%);opacity:0;transition:opacity .3s}
+.pillar:hover{transform:translateY(-2px);box-shadow:0 18px 40px rgba(20,32,74,.12)}
+.pillar:hover::before{opacity:1}
+.pillar .ico{width:64px;height:64px;border-radius:16px;background:var(--chàm);display:grid;place-items:center;margin-bottom:26px}
+.pillar .ico svg{width:32px;height:32px;stroke:var(--đồng-sáng);fill:none;stroke-width:1.6}
+.pillar h3{font-family:var(--serif);font-size:32px;font-weight:600;margin-bottom:22px;line-height:1.15}
+.pillar ul{list-style:none;display:flex;flex-direction:column;gap:12px;position:relative}
+.pillar li{font-size:18px;line-height:1.45;padding-left:22px;position:relative;color:#2B3762}
+.pillar li::before{content:"";position:absolute;left:0;top:.6em;width:9px;height:9px;border-radius:50%;border:2px solid var(--đồng)}
+
+/* ===== 4. Tính cần thiết ===== */
+#s-need .wrapn{display:grid;grid-template-columns:420px 1fr 420px;margin-top:66px;height:520px;position:relative}
+.col-l,.col-r{display:flex;flex-direction:column;justify-content:space-between;z-index:2}
+.np{height:84px;border-radius:14px;display:flex;align-items:center;padding:0 24px;font-size:20px;font-weight:500;border:1px solid rgba(255,255,255,.12);transition:background .3s,border-color .3s,opacity .3s,transform .25s var(--ease);cursor:pointer;text-align:left}
+.col-l .np{background:rgba(210,85,63,.08)}
+.col-r .np{background:rgba(148,196,178,.08);justify-content:flex-end;text-align:right}
+.wrapn.focus .np{opacity:.35}
+.wrapn.focus .np.hot{opacity:1;transform:scale(1.02)}
+.col-l .np.hot{border-color:var(--đỏ);background:rgba(210,85,63,.22)}
+.col-r .np.hot{border-color:var(--ngọc);background:rgba(148,196,178,.22)}
+#need-svg{position:absolute;inset:0;width:100%;height:100%}
+#need-svg path{fill:none;stroke:rgba(255,255,255,.22);stroke-width:2;transition:stroke .3s,stroke-width .3s,opacity .3s}
+#need-svg path.hot{stroke:var(--đồng-sáng);stroke-width:3.5}
+.wrapn.focus #need-svg path:not(.hot){opacity:.2}
+.need-core{position:absolute;left:50%;top:50%;width:250px;height:250px;margin:-125px 0 0 -125px;border-radius:50%;display:grid;place-items:center;text-align:center;background:radial-gradient(circle,var(--chàm-3),var(--chàm));border:1px solid var(--đồng);z-index:1;padding:30px}
+.need-core b{font-family:var(--serif);font-size:30px;line-height:1.1;color:var(--đồng-sáng);font-weight:600}
+.need-core small{display:block;font-size:14px;color:var(--chữ-mờ);margin-top:8px}
+.need-core::after{content:"";position:absolute;inset:-14px;border-radius:50%;border:1px dashed rgba(201,151,74,.45);animation:spin 40s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.colhead{position:absolute;top:-34px;font-size:15px;font-weight:600}
+.colhead.l{left:0;color:#FF9A86}.colhead.r{right:0;color:var(--ngọc)}
+
+/* ===== 5. Chủ thể ===== */
+.act-wrap{display:grid;grid-template-columns:1fr 470px;gap:40px;margin-top:10px;height:680px}
+#act-svg{width:100%;height:100%;overflow:visible}
+.anode{cursor:pointer}
+.anode circle.bg{fill:var(--chàm-2);stroke:rgba(255,255,255,.2);stroke-width:1.5;transition:fill .3s,stroke .3s}
+.anode text{fill:var(--giấy);font-family:var(--sans);font-size:17px;font-weight:600;text-anchor:middle;pointer-events:none}
+.anode text.num{font-family:var(--serif);font-size:20px;fill:var(--đồng)}
+.anode:hover circle.bg,.anode.on circle.bg{stroke:var(--đồng);fill:var(--chàm-3)}
+.anode.center circle.bg{fill:#2A1F14;stroke:var(--đồng)}
+.flow{fill:none;stroke:rgba(255,255,255,.2);stroke-width:2;transition:stroke .3s,opacity .3s}
+.flow.legal{stroke-dasharray:4 7;stroke:rgba(201,151,74,.4)}
+.flow.hot{stroke:var(--đồng-sáng);stroke-width:3}
+#act-svg.focus .flow:not(.hot),#act-svg.focus .pulse:not(.hot){opacity:.12}
+.pulse{fill:var(--đồng-sáng)}
+.apanel{align-self:center;border-radius:22px;background:var(--chàm-2);padding:36px 36px;min-height:470px}
+.apanel h3{font-family:var(--serif);font-size:34px;font-weight:600;line-height:1.15}
+.apanel .who{font-size:18px;color:var(--chữ-mờ);margin:10px 0 24px;line-height:1.5}
+.apanel ul{list-style:none;display:flex;flex-direction:column;gap:12px}
+.apanel li{display:grid;grid-template-columns:44px 1fr;gap:10px;font-size:17px;line-height:1.45}
+.apanel li i{font-style:normal;color:var(--đồng);font-weight:700}
+.apanel .tip{font-size:15px;color:var(--chữ-mờ);margin-top:22px}
+
+/* ===== 6. SOP ===== */
+.sop-track{display:grid;grid-template-columns:repeat(6,1fr);gap:12px;margin-top:40px;position:relative}
+.sop-track::before{content:"";position:absolute;left:4%;right:4%;top:36px;height:2px;background:rgba(20,32,74,.15)}
+.sop-prog{position:absolute;left:4%;top:36px;height:2px;background:var(--đồng);width:0;transition:width .6s var(--ease)}
+.stage-btn{position:relative;display:flex;flex-direction:column;align-items:center;gap:14px;text-align:center;padding-bottom:6px}
+.stage-btn .dot{width:72px;height:72px;border-radius:50%;background:#fff;border:2px solid rgba(20,32,74,.18);display:grid;place-items:center;font-family:var(--serif);font-size:28px;font-weight:600;color:var(--mực);transition:background .3s,border-color .3s,color .3s,transform .25s var(--ease)}
+.stage-btn:hover .dot{transform:translateY(-2px);border-color:var(--đồng)}
+.stage-btn.on .dot{background:var(--chàm);color:var(--đồng-sáng);border-color:var(--chàm)}
+.stage-btn.done .dot{border-color:var(--đồng)}
+.stage-btn span{font-size:18px;font-weight:600;line-height:1.3;max-width:15ch}
+.sop-body{margin-top:36px;display:grid;grid-template-columns:330px 1fr;gap:40px;align-items:start}
+.sop-body .nm{font-family:var(--serif);font-size:44px;font-weight:600;line-height:1.08}
+.sop-body .cnt{font-size:17px;color:#4A5578;margin-top:12px}
+.steps{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.step{padding:20px 22px;border-radius:14px;background:#fff;border:1px solid rgba(20,32,74,.08);display:grid;grid-template-columns:54px 1fr;align-items:center;font-size:19px;line-height:1.35;opacity:0;transform:translateY(8px);animation:up .45s var(--ease) forwards}
+.step b{font-family:var(--serif);color:#9A6A24;font-size:19px}
+@keyframes up{to{opacity:1;transform:none}}
+.btnrow{display:flex;gap:10px;margin-top:26px}
+.btn{height:48px;padding:0 22px;border-radius:24px;font-weight:600;font-size:16px;display:inline-flex;align-items:center;gap:10px;transition:transform .15s,background .2s,box-shadow .2s}
+.btn:hover{transform:translateY(-1px)}
+.btn:active{transform:scale(.97)}
+.btn.pri{background:var(--đồng);color:#1A1306}
+.btn.pri:hover{background:var(--đồng-sáng)}
+.btn.sec{border:1px solid currentColor;opacity:.85}
+.btn svg{width:16px;height:16px}
+
+/* ===== 7. Hệ sinh thái ===== */
+.eco-wrap{display:grid;grid-template-columns:720px 1fr;gap:48px;margin-top:6px;height:700px}
+#eco-svg{width:100%;height:100%;overflow:visible}
+.enode{cursor:pointer}
+.enode circle{fill:var(--chàm-2);stroke:rgba(255,255,255,.2);stroke-width:1.5;transition:fill .3s,stroke .3s,r .3s}
+.enode:hover circle,.enode.on circle{stroke:var(--đồng);fill:var(--chàm-3)}
+.enode text{fill:var(--giấy);font-size:16px;font-weight:600;text-anchor:middle;pointer-events:none}
+.enode text.num{font-family:var(--serif);font-size:24px;fill:var(--đồng)}
+.orbit{fill:none;stroke:rgba(201,151,74,.35);stroke-width:1.5}
+.spoke{stroke:rgba(255,255,255,.14);stroke-width:1.5;stroke-dasharray:3 6}
+.spoke.hot{stroke:var(--đồng-sáng);stroke-dasharray:none;stroke-width:2.5}
+.epanel{align-self:center}
+.epanel h3{font-family:var(--serif);font-size:40px;font-weight:600;margin-bottom:8px}
+.epanel .sub{font-size:18px;color:var(--chữ-mờ);margin-bottom:24px}
+.eblock{margin-bottom:20px}
+.eblock h4{font-size:15px;font-weight:600;color:var(--đồng);margin-bottom:10px}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{padding:10px 16px;border-radius:24px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);font-size:16px;opacity:0;animation:up .4s var(--ease) forwards}
+.chip.flow-c{border-style:dashed;border-color:rgba(201,151,74,.5);background:transparent}
+
+/* ===== 8. Đa tác nhân ===== */
+.units{display:grid;grid-template-columns:repeat(5,1fr);gap:14px;margin-top:30px}
+.unit{border-radius:20px;background:#fff;border:1px solid rgba(20,32,74,.08);padding:24px 22px;min-height:440px;display:flex;flex-direction:column;transition:transform .25s var(--ease),box-shadow .25s}
+.unit:hover{transform:translateY(-2px);box-shadow:0 18px 40px rgba(20,32,74,.12)}
+.unit .tag{display:flex;align-items:center;gap:10px;padding-bottom:16px;border-bottom:1px solid rgba(20,32,74,.1)}
+.unit .tag img{height:22px}
+.unit .tag b{font-family:var(--serif);font-size:24px;color:var(--c,var(--vtc))}
+.unit .role{font-size:14px;color:#4A5578;margin:12px 0 14px;min-height:40px;line-height:1.4}
+.unit ul{list-style:none;display:flex;flex-direction:column;gap:8px}
+.unit li{font-size:16.5px;padding:10px 12px;border-radius:10px;background:color-mix(in srgb,var(--c,var(--vtc)) 9%,#fff);line-height:1.3;animation:up .35s var(--ease) both}
+.seg{display:inline-flex;padding:4px;border-radius:30px;background:#fff;border:1px solid rgba(20,32,74,.12);margin-top:22px}
+.seg button{height:44px;padding:0 22px;border-radius:24px;font-weight:600;font-size:16px;color:#4A5578;transition:background .25s,color .25s}
+.seg button.on{background:var(--chàm);color:#fff}
+
+/* ===== 9. Kiến trúc (infographic) ===== */
+.arch2{position:absolute;left:88px;right:88px;top:170px;height:660px}
+#arch-svg{position:absolute;left:0;top:0;width:860px;height:660px;overflow:visible}
+.plate{cursor:pointer;transition:opacity .4s var(--ease)}
+.plate .top{transition:stroke .3s}
+.plate.dim{opacity:.18}
+.plate.on .top{stroke:#fff;stroke-width:2}
+.plate.on .tile{animation:blink 2.8s ease-in-out infinite}
+@keyframes blink{0%,100%{opacity:1}50%{opacity:.45}}
+.gw text{fill:var(--chữ-mờ);font-size:14px;font-weight:500;text-anchor:end}
+.gw circle{fill:var(--chàm-2);stroke:rgba(201,151,74,.7);stroke-width:1.5}
+.gwline{stroke:rgba(201,151,74,.35);stroke-width:1.2;fill:none}
+.vlink{stroke:rgba(255,255,255,.25);stroke-width:1.5;stroke-dasharray:3 6}
+.lead9{stroke-width:1.5;stroke-dasharray:2 5;opacity:.35;transition:opacity .3s}
+.lead9.on{opacity:1;stroke-dasharray:none}
+.legend9{position:absolute;left:900px;right:0;top:0;height:660px}
+.lrow{position:absolute;left:0;right:0;display:grid;grid-template-columns:64px 1fr;column-gap:8px;text-align:left;padding:10px 0 10px 18px;border-left:3px solid rgba(255,255,255,.12);transition:border-color .3s,opacity .3s}
+.lrow b{font-family:var(--serif);font-size:30px;color:var(--c);line-height:1.1}
+.lrow .nm{display:flex;align-items:baseline;justify-content:space-between;gap:12px}
+.lrow .nm span{font-size:24px;font-weight:600}
+.lrow .nm em{font-style:normal;font-family:var(--serif);font-size:26px;color:var(--c);white-space:nowrap}
+.lrow .ch9{grid-column:2;display:flex;flex-wrap:wrap;gap:6px;margin-top:10px;max-height:0;overflow:hidden;opacity:0;transition:max-height .45s var(--ease),opacity .3s}
+.lrow .ch9 span{font-size:13.5px;padding:5px 10px;border-radius:20px;background:color-mix(in srgb,var(--c) 18%,transparent);border:1px solid color-mix(in srgb,var(--c) 45%,transparent)}
+.lrow.on{border-left-color:var(--c)}
+.lrow.on .ch9{max-height:90px;opacity:1}
+.legend9.focus .lrow:not(.on){opacity:.45}
+/* ===== 10. BASE ===== */
+#s-base .drum{width:760px;height:760px;left:50%;top:50%;margin:-325px 0 0 -380px;opacity:.45}
+.base-wrap{position:absolute;left:0;right:0;top:210px;bottom:80px}
+.base-core{position:absolute;left:50%;top:50%;width:240px;height:240px;margin:-120px 0 0 -120px;border-radius:50%;background:radial-gradient(circle at 40% 35%,var(--đồng-sáng),var(--đồng) 55%,#7E5A22);display:grid;place-items:center;color:#1A1306;box-shadow:0 0 0 14px rgba(201,151,74,.12),0 0 80px rgba(201,151,74,.3)}
+.base-core b{font-family:var(--serif);font-size:64px;font-weight:700;letter-spacing:.04em}
+.bel{position:absolute;width:260px;padding:22px 24px;border-radius:18px;background:var(--chàm-2);border:1px solid rgba(255,255,255,.12);transform:translate(-50%,-50%);transition:border-color .3s,background .3s,transform .3s var(--ease);text-align:left}
+.bel:hover,.bel.on{border-color:var(--đồng);background:var(--chàm-3);transform:translate(-50%,-50%) scale(1.04)}
+.bel b{font-family:var(--serif);font-size:18px;color:var(--đồng)}
+.bel span{display:block;font-size:20px;font-weight:600;margin-top:4px;line-height:1.3}
+.bel p{font-size:15px;color:var(--chữ-mờ);line-height:1.45;margin-top:8px;max-height:0;overflow:hidden;transition:max-height .4s var(--ease)}
+.bel:hover p,.bel.on p{max-height:120px}
+
+/* ===== 11. Truy xuất ===== */
+.lanes{display:grid;grid-template-columns:2fr 3fr 2fr 1fr;gap:10px;margin-top:26px}
+.lane{border-radius:14px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.08);padding:12px 14px 16px}
+.lane h4{font-size:14px;font-weight:600;color:var(--ngọc);margin-bottom:10px}
+.lane .ch{font-size:13px;color:var(--chữ-mờ);margin-top:10px}
+.lsteps{display:flex;gap:8px}
+.lstep{flex:1;border-radius:12px;padding:12px 10px;background:var(--chàm-2);border:1px solid rgba(255,255,255,.1);text-align:center;transition:background .35s,border-color .35s,transform .35s var(--ease)}
+.lstep b{display:block;font-family:var(--serif);color:var(--đồng);font-size:17px}
+.lstep span{font-size:15px;font-weight:600;line-height:1.25;display:block;margin-top:2px}
+.lstep.done{border-color:rgba(201,151,74,.5)}
+.lstep.now{background:var(--đồng);color:#1A1306;border-color:var(--đồng);transform:translateY(-3px)}
+.lstep.now b{color:#1A1306}
+.trace-body{display:grid;grid-template-columns:300px 1fr 400px;gap:18px;margin-top:18px}
+.sysbox{border-radius:16px;border:1px solid rgba(255,255,255,.1);padding:18px;display:flex;flex-direction:column;gap:8px}
+.sysbox h4,.rec h4,.logbox h4{font-size:15px;font-weight:700;color:var(--đồng-sáng);margin-bottom:4px}
+.sys{padding:12px 14px;border-radius:12px;background:rgba(255,255,255,.04);transition:background .35s,box-shadow .35s}
+.sys b{font-size:16px;display:block}.sys small{font-size:13.5px;color:var(--chữ-mờ)}
+.sys.on{background:rgba(148,196,178,.18);box-shadow:inset 3px 0 0 var(--ngọc)}
+.logbox{border-radius:16px;background:#08183D;padding:18px;font-size:14.5px;overflow:hidden;position:relative}
+.logbox ol{list-style:none;display:flex;flex-direction:column;gap:6px;max-height:300px;overflow:hidden}
+.logbox li{display:grid;grid-template-columns:62px 1fr;gap:10px;padding:8px 10px;border-radius:8px;background:rgba(255,255,255,.04);animation:up .35s var(--ease) both;line-height:1.35}
+.logbox li code{color:var(--ngọc);font-family:ui-monospace,Menlo,monospace;font-size:13px}
+.logbox .empty{color:var(--chữ-mờ);font-size:15px}
+.rec{border-radius:16px;background:var(--giấy);color:var(--mực);padding:18px 20px}
+.rec h4{color:#9A6A24}
+.rec .uid{font-family:ui-monospace,Menlo,monospace;font-size:15px;padding:8px 12px;border-radius:8px;background:var(--chàm);color:var(--đồng-sáng);display:inline-block;margin-bottom:10px;transition:opacity .3s}
+.rf{display:grid;grid-template-columns:150px 1fr;gap:10px;padding:9px 0;border-top:1px solid rgba(20,32,74,.1);font-size:15.5px;line-height:1.35}
+.rf span:first-child{color:#4A5578}
+.rf span:last-child{font-weight:600;transition:opacity .3s}
+.rf .pend{opacity:.35;font-weight:400}
+.demo-note{font-size:13px;color:var(--chữ-mờ);margin-left:auto;align-self:center}
+
+/* ===== 12. Bảo chứng ===== */
+.auth-wrap{display:grid;grid-template-columns:1fr 380px;gap:56px;margin-top:26px}
+.aflow{display:flex;flex-direction:column;gap:10px}
+.arow{display:grid;grid-template-columns:200px 1fr;gap:16px;align-items:stretch}
+.arow .who{border-radius:12px;background:rgba(255,255,255,.05);padding:14px 16px;font-size:15px;font-weight:600;line-height:1.3;display:flex;align-items:center;color:var(--ngọc)}
+.arow .what{display:flex;gap:10px}
+.astep{flex:1;border-radius:12px;border:1px solid rgba(255,255,255,.12);padding:14px 16px;min-height:96px;display:flex;gap:12px;align-items:center;transition:border-color .3s,background .3s}
+.astep b{font-family:var(--serif);font-size:20px;color:var(--đồng)}
+.astep span{font-size:16.5px;line-height:1.3}
+.astep small{display:block;font-size:13.5px;color:var(--chữ-mờ);margin-top:2px}
+.astep.on{border-color:var(--đồng);background:rgba(201,151,74,.12)}
+.factors{display:flex;gap:10px;margin-top:8px}
+.factor{flex:1;border-radius:12px;padding:14px;text-align:center;border:1px solid rgba(255,255,255,.15);font-weight:600;transition:border-color .25s,background .25s,transform .15s}
+.factor:hover{border-color:var(--đồng)}
+.factor.on{background:var(--đồng);color:#1A1306;border-color:var(--đồng)}
+.factor:active{transform:scale(.97)}
+.phone{width:380px;height:690px;border-radius:46px;background:#060C24;border:10px solid #1D2A58;position:relative;overflow:hidden;margin-top:-40px;box-shadow:0 30px 60px rgba(0,0,0,.4)}
+.phone .scr{position:absolute;inset:0;padding:40px 22px 22px;display:flex;flex-direction:column;gap:14px}
+.phone .hd{font-size:14px;color:var(--chữ-mờ);text-align:center}
+.viewer{height:250px;border-radius:22px;background:radial-gradient(circle at 50% 50%,#24346A,#0E1A42);position:relative;overflow:hidden;display:grid;place-items:center}
+.viewer .frame{width:150px;height:150px;border-radius:18px;border:3px solid rgba(233,201,140,.75);position:relative}
+.viewer .frame svg{position:absolute;inset:22px;width:calc(100% - 44px);height:calc(100% - 44px);opacity:.85}
+.scanline{position:absolute;left:10%;right:10%;height:3px;background:linear-gradient(90deg,transparent,var(--ngọc),transparent);top:15%;opacity:0;box-shadow:0 0 18px var(--ngọc)}
+.viewer.scanning .scanline{opacity:1;animation:scan 1.1s ease-in-out infinite alternate}
+@keyframes scan{to{top:85%}}
+.samples{display:flex;flex-direction:column;gap:8px}
+.sample{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:12px;border:1px solid rgba(255,255,255,.12);font-size:14.5px;text-align:left;transition:border-color .2s,background .2s;min-height:44px}
+.sample::before{content:"";width:14px;height:14px;border-radius:50%;border:2px solid rgba(255,255,255,.4);flex:none}
+.sample.on{border-color:var(--đồng);background:rgba(201,151,74,.1)}
+.sample.on::before{border-color:var(--đồng);background:radial-gradient(circle,var(--đồng) 45%,transparent 50%)}
+.result{border-radius:16px;padding:16px 18px;background:rgba(255,255,255,.05);min-height:92px;transition:background .3s}
+.result b{font-size:19px;display:block;margin-bottom:4px}
+.result span{font-size:14px;color:var(--chữ-mờ);line-height:1.4}
+.result.ok{background:rgba(73,170,120,.2)}.result.ok b{color:#8FE0B4}
+.result.bad{background:rgba(210,85,63,.22)}.result.bad b{color:#FFB2A2}
+.result.warn{background:rgba(233,180,70,.2)}.result.warn b{color:#F7D58A}
+.phone .btn{justify-content:center;width:100%}
+
+/* ===== 13. Gian hàng ===== */
+#s-shop{padding:0}
+#s-shop img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transition:transform 8s linear}
+#s-shop.shown img{transform:scale(1.04)}
+#s-shop .shade{position:absolute;inset:0;background:linear-gradient(180deg,rgba(10,21,56,.86) 0%,rgba(10,21,56,.2) 32%,rgba(10,21,56,0) 60%,rgba(10,21,56,.7) 100%)}
+#s-shop .ttl{position:absolute;left:88px;top:64px;max-width:900px}
+.spot{position:absolute;width:48px;height:48px;margin:-24px 0 0 -24px;border-radius:50%;background:var(--đồng);color:#1A1306;font-weight:700;font-family:var(--serif);font-size:20px;display:grid;place-items:center;box-shadow:0 0 0 0 rgba(233,201,140,.6);animation:ping 2.4s ease-out infinite;z-index:3;transition:transform .2s}
+.spot:hover{transform:scale(1.1)}
+.spot.on{background:#fff;animation:none}
+@keyframes ping{0%{box-shadow:0 0 0 0 rgba(233,201,140,.65)}80%,100%{box-shadow:0 0 0 22px rgba(233,201,140,0)}}
+.hcard{position:absolute;width:360px;padding:22px 24px;border-radius:18px;background:rgba(15,29,69,.92);backdrop-filter:blur(8px);border:1px solid rgba(233,201,140,.4);z-index:4;opacity:0;transform:translateY(8px);transition:opacity .3s,transform .3s var(--ease);pointer-events:none}
+.hcard.on{opacity:1;transform:none;pointer-events:auto}
+.hcard b{font-family:var(--serif);font-size:24px;display:block;margin-bottom:6px;color:var(--đồng-sáng)}
+.hcard p{font-size:17px;line-height:1.5;color:var(--giấy)}
+.shop-foot{position:absolute;left:88px;bottom:84px;display:flex;gap:10px;z-index:3}
+.shop-foot button{padding:12px 18px;border-radius:26px;background:rgba(15,29,69,.8);border:1px solid rgba(255,255,255,.2);font-size:16px;font-weight:500;min-height:44px;transition:border-color .2s,background .2s}
+.shop-foot button:hover,.shop-foot button.on{border-color:var(--đồng);background:rgba(42,57,122,.9)}
+
+/* ===== 14. Gian hàng số ===== */
+.ds-wrap{display:grid;grid-template-columns:330px 1fr 330px;gap:28px;margin-top:30px;align-items:center}
+.actors{display:flex;flex-direction:column;gap:12px}
+.actor{border-radius:14px;background:#fff;border:1px solid rgba(20,32,74,.1);padding:16px 18px;transition:border-color .3s,box-shadow .3s,opacity .3s}
+.actor b{font-size:17px;display:block;color:var(--mực)}
+.actor small{font-size:14.5px;color:#4A5578;line-height:1.4;display:block;margin-top:4px}
+.ds-wrap.focus .actor{opacity:.35}
+.ds-wrap.focus .actor.hot{opacity:1;border-color:var(--đồng);box-shadow:0 8px 24px rgba(154,106,36,.18)}
+.store{border-radius:26px;background:var(--chàm);color:var(--giấy);padding:28px;position:relative}
+.store .st-h{display:flex;justify-content:space-between;align-items:center;margin-bottom:18px}
+.store .st-h b{font-family:var(--serif);font-size:24px;line-height:1.2;font-weight:600}
+.store .st-h span{font-size:13px;color:var(--chữ-mờ)}
+.mods{display:flex;flex-direction:column;gap:10px}
+.mod{display:grid;grid-template-columns:52px 1fr;align-items:center;padding:16px 18px;border-radius:14px;background:var(--chàm-2);border:1px solid rgba(255,255,255,.1);text-align:left;font-size:18px;font-weight:600;transition:border-color .25s,background .25s,transform .2s var(--ease);min-height:62px}
+.mod b{font-family:var(--serif);font-size:24px;color:var(--đồng)}
+.mod:hover,.mod.on{border-color:var(--đồng);background:var(--chàm-3);transform:translateX(3px)}
+
+/* ===== 15. Thống kê ===== */
+.donuts{display:grid;grid-template-columns:1fr 1fr;gap:40px;margin-top:30px}
+.dcard{display:grid;grid-template-columns:290px 1fr;gap:26px;align-items:center;background:#fff;border-radius:24px;padding:30px;border:1px solid rgba(20,32,74,.08)}
+.dsvg{width:290px;height:290px;position:relative}
+.dsvg svg{width:100%;height:100%;transform:rotate(-90deg)}
+.dsvg circle.s{fill:none;stroke-width:58;cursor:pointer;transition:stroke-width .25s,opacity .25s}
+.dsvg.focus circle.s{opacity:.35}
+.dsvg circle.s.hot{opacity:1;stroke-width:70}
+.dmid{position:absolute;inset:0;display:grid;place-items:center;text-align:center;pointer-events:none;padding:80px}
+.dmid b{font-family:var(--serif);font-size:42px;line-height:1;display:block;color:var(--mực);font-variant-numeric:tabular-nums}
+.dmid span{font-size:15px;color:#4A5578;display:block;margin-top:6px;line-height:1.3}
+.dcard h3{font-family:var(--serif);font-size:23px;line-height:1.2;color:var(--mực);font-weight:600}
+.dcard .meta{font-size:14px;color:#4A5578;margin:6px 0 10px;line-height:1.4}
+.legend{list-style:none;display:grid;grid-template-columns:1fr;gap:0}
+.legend li{display:flex;align-items:center;gap:8px;font-size:15px;padding:5px 8px;border-radius:8px;cursor:pointer;color:var(--mực);transition:background .2s}
+.legend li:hover,.legend li.hot{background:rgba(20,32,74,.06)}
+.legend i{width:12px;height:12px;border-radius:3px;flex:none}
+.legend em{font-style:normal;margin-left:auto;font-weight:600;font-variant-numeric:tabular-nums}
+
+/* ===== 16. Kết ===== */
+#s-end{background:radial-gradient(100% 90% at 50% 50%,var(--chàm-3),var(--chàm) 60%,#08183D)}
+#s-end .drum{width:1100px;height:1100px;left:50%;top:50%;margin:-550px 0 0 -550px;opacity:.55}
+#s-end .c{position:absolute;inset:0;display:grid;place-items:center;text-align:center}
+#s-end h2{font-size:84px;max-width:16ch;margin:0 auto}
+#s-end .lead{margin:22px auto 0;text-align:center}
+
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation:none!important;transition-duration:.01ms!important;transition-delay:0s!important}
+  .slide [data-in]{opacity:1;transform:none}
+  .chip,.step,.logbox li,.unit li{opacity:1}
+}
+</style>
+</head>
+<body>
+<div id="viewport">
+<div id="stage" aria-live="polite">
+
+<!-- 1 -->
+<section class="slide" id="s-cover" data-title="Bìa" aria-label="Bìa">
+  <img class="cover-logo" src="assets/vtc-logo.png" alt="VTC">
+  <div class="drum" data-drum="cover"></div>
+  <div class="txt">
+    <h1 data-in>Mô hình<span>VTC Merchandise</span></h1>
+    <p class="lead" data-in="2">Hệ sinh thái merchandise di sản Việt Nam, kết nối người giữ IP, người sáng tạo, nhà sản xuất và kênh phân phối trên một nền tảng.</p>
+    <div class="hint" data-in="3"><span class="key">→</span> chuyển slide <span class="key">O</span> xem toàn cảnh <span class="key">F</span> toàn màn hình</div>
+  </div>
+</section>
+
+<!-- 2 -->
+<section class="slide" id="s-prob" data-title="5 vấn đề tồn tại" aria-label="5 vấn đề tồn tại">
+  <h2 data-in>5 vấn đề của merchandise di sản Việt Nam</h2>
+  <div class="split">
+    <div class="plist" data-in="2" role="tablist" aria-label="Các vấn đề"></div>
+    <div class="pdetail" data-in="3"></div>
+  </div>
+</section>
+
+<!-- 3 -->
+<section class="slide giấy" id="s-pos" data-title="Vị thế của VTC" aria-label="Vị thế của VTC">
+  <h2 data-in>Vị thế của VTC</h2>
+  <p class="lead" data-in="2">Ba lợi thế cho phép VTC đứng ở vị trí điều phối hệ sinh thái.</p>
+  <div class="pillars" data-in="3"></div>
+</section>
+
+<!-- 4 -->
+<section class="slide" id="s-need" data-title="Tính cần thiết" aria-label="Tính cần thiết xây dựng mô hình">
+  <h2 data-in>Vì sao cần một mô hình dẫn dắt</h2>
+  <p class="lead" data-in="2">Chỉ một thực thể có đủ tính chính danh thể chế và năng lực hạ tầng mới kết nối được đồng thời 4 nhóm tác nhân ở quy mô quốc gia. Rê chuột vào từng vấn đề để thấy lời giải.</p>
+  <div class="wrapn" data-in="3">
+    <span class="colhead l">Vấn đề</span><span class="colhead r">Lời giải của mô hình</span>
+    <svg id="need-svg" viewBox="0 0 1424 520" preserveAspectRatio="none"></svg>
+    <div class="col-l"></div>
+    <div></div>
+    <div class="col-r"></div>
+    <div class="need-core"><div><b>Hệ sinh thái VTC Merchandise</b><small>dẫn dắt bởi VTC</small></div></div>
+  </div>
+</section>
+
+<!-- 5 -->
+<section class="slide" id="s-act" data-title="Các chủ thể" aria-label="Các chủ thể merchandise">
+  <h2 data-in>Sáu chủ thể và dòng giá trị giữa họ</h2>
+  <div class="act-wrap">
+    <svg id="act-svg" viewBox="0 0 1000 640" data-in="2"></svg>
+    <div class="apanel" data-in="3"></div>
+  </div>
+</section>
+
+<!-- 6 -->
+<section class="slide giấy" id="s-sop" data-title="Quy trình SOP" aria-label="Quy trình chuẩn SOP">
+  <h2 data-in>Quy trình chuẩn: từ IP đến phản hồi</h2>
+  <div class="sop-track" data-in="2"><div class="sop-prog"></div></div>
+  <div class="sop-body" data-in="3">
+    <div>
+      <div class="nm"></div><div class="cnt"></div>
+      <div class="btnrow">
+        <button class="btn pri" id="sop-play"><svg viewBox="0 0 16 16" fill="currentColor"><path d="M4 2.5v11l9-5.5z"/></svg><span>Chạy cả quy trình</span></button>
+      </div>
+    </div>
+    <div class="steps"></div>
+  </div>
+</section>
+
+<!-- 7 -->
+<section class="slide" id="s-eco" data-title="Mô hình tổng quát" aria-label="Mô hình tổng quát hệ sinh thái">
+  <h2 data-in>Mô hình tổng quát của hệ sinh thái</h2>
+  <div class="eco-wrap">
+    <svg id="eco-svg" viewBox="0 0 720 700" data-in="2"></svg>
+    <div class="epanel" data-in="3"></div>
+  </div>
+</section>
+
+<!-- 8 -->
+<section class="slide giấy" id="s-units" data-title="Phục vụ đa tác nhân" aria-label="Phục vụ đa nhóm tác nhân">
+  <h2 data-in>Năm mũi nhọn phục vụ đa nhóm tác nhân</h2>
+  <div class="seg" data-in="2" role="group" aria-label="Chế độ xem">
+    <button class="on" data-mode="out">Sản phẩm và dịch vụ</button>
+    <button data-mode="in">Đối tác tham gia</button>
+  </div>
+  <div class="units" data-in="3"></div>
+</section>
+
+<!-- 9 -->
+<section class="slide" id="s-arch" data-title="Kiến trúc nền tảng" aria-label="Kiến trúc nền tảng">
+  <h2 data-in>Kiến trúc nền tảng: 4 tầng</h2>
+  <div class="arch2" data-in="2">
+    <svg id="arch-svg" viewBox="0 0 860 660" role="img" aria-label="Sơ đồ 4 tầng của nền tảng xếp chồng, cổng tích hợp nối vào bên trái"></svg>
+    <div class="legend9"></div>
+  </div>
+</section>
+
+<!-- 10 -->
+<section class="slide" id="s-base" data-title="VTC BASE" aria-label="VTC BASE">
+  <h2 data-in>VTC BASE: 5 yếu tố cốt lõi VTC phải xây dựng và nắm giữ</h2>
+  <div class="drum" data-drum="base"></div>
+  <div class="base-wrap" data-in="2">
+    <div class="base-core"><b>BASE</b></div>
+  </div>
+</section>
+
+<!-- 11 -->
+<section class="slide" id="s-trace" data-title="Truy xuất nguồn gốc" aria-label="Nền tảng truy xuất nguồn gốc">
+  <h2 data-in style="font-size:44px;max-width:none">Truy xuất nguồn gốc: theo một sản phẩm qua 8 bước</h2>
+  <div class="lanes" data-in="2"></div>
+  <div class="btnrow" data-in="2">
+    <button class="btn pri" id="tr-next"><svg viewBox="0 0 16 16" fill="currentColor"><path d="M4 2.5v11l9-5.5z"/></svg><span>Bước tiếp theo</span></button>
+    <button class="btn sec" id="tr-auto">Tự chạy</button>
+    <button class="btn sec" id="tr-reset">Làm lại</button>
+    <span class="demo-note">Dữ liệu minh họa</span>
+  </div>
+  <div class="trace-body" data-in="3">
+    <div class="sysbox"><h4>Hệ thống truy xuất</h4></div>
+    <div class="logbox"><h4>Nhật ký bất biến (CTE/KDE)</h4><ol></ol></div>
+    <div class="rec"><h4>Hồ sơ truy xuất sản phẩm</h4><div class="uid">UID: chưa sinh</div><div class="rfs"></div></div>
+  </div>
+</section>
+
+<!-- 12 -->
+<section class="slide" id="s-auth" data-title="Bảo chứng sản phẩm" aria-label="Nền tảng bảo chứng sản phẩm">
+  <h2 data-in>Bảo chứng sản phẩm: thử quét xác thực</h2>
+  <div class="auth-wrap">
+    <div data-in="2">
+      <div class="aflow"></div>
+      <p class="muted" style="font-size:15px;margin:22px 0 6px">Yếu tố xác thực gắn lên sản phẩm</p>
+      <div class="factors" role="group" aria-label="Yếu tố xác thực">
+        <button class="factor on" data-f="QR">QR</button><button class="factor" data-f="NFC">NFC</button><button class="factor" data-f="Fingerprint">Fingerprint</button>
+      </div>
+    </div>
+    <div class="phone" data-in="3">
+      <div class="scr">
+        <div class="hd">Cổng xác thực</div>
+        <div class="viewer"><div class="frame"></div><div class="scanline"></div></div>
+        <div class="samples" role="radiogroup" aria-label="Chọn mẫu sản phẩm"></div>
+        <button class="btn pri" id="scan-btn">Quét xác thực</button>
+        <div class="result"><b>Sẵn sàng</b><span>Chọn một mẫu sản phẩm rồi bấm Quét xác thực.</span></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- 13 -->
+<section class="slide" id="s-shop" data-title="Gian hàng trải nghiệm" aria-label="Gian hàng trải nghiệm tại bảo tàng">
+  <img src="assets/gian-hang.jpg" alt="Phối cảnh gian hàng merchandise trong Bảo tàng Lịch sử Quốc gia, có màn hình tương tác, tủ trưng bày và quầy thanh toán">
+  <div class="shade"></div>
+  <div class="ttl"><h2 data-in>Gian hàng trải nghiệm tại bảo tàng</h2><p class="lead" data-in="2" style="color:rgba(236,239,245,.85)">Bấm vào các điểm sáng để xem từng ý tưởng.</p></div>
+  <div class="hots"></div>
+  <div class="shop-foot"></div>
+</section>
+
+<!-- 14 -->
+<section class="slide giấy" id="s-dstore" data-title="Gian hàng Merch số" aria-label="Gian hàng Merch số">
+  <h2 data-in>Gian hàng Merch số chính thức của Bảo tàng Lịch sử Quốc gia</h2>
+  <div class="ds-wrap" data-in="2">
+    <div class="actors" id="ds-left"></div>
+    <div class="store">
+      <div class="st-h"><b>Gian hàng điện tử<br>trên nền tảng VTC Merchandise</b><span>Chọn từng phân hệ</span></div>
+      <div class="mods"></div>
+    </div>
+    <div class="actors" id="ds-right"></div>
+  </div>
+</section>
+
+<!-- 15 -->
+<section class="slide giấy" id="s-stats" data-title="Thống kê sản phẩm" aria-label="Thống kê sản phẩm nhóm P4 và P6">
+  <h2 data-in style="max-width:none">Thị trường châu Á bán gì: nhóm P4 và P6</h2>
+  <div class="donuts" data-in="2"></div>
+</section>
+
+<!-- 16 -->
+<section class="slide" id="s-end" data-title="Kết" aria-label="Kết">
+  <div class="drum" data-drum="end"></div>
+  <div class="c"><div>
+    <h2 data-in>Đưa di sản Việt Nam vào từng sản phẩm, có nguồn gốc và có bảo chứng</h2>
+    <p class="lead" data-in="2">VTC Merchandise: một nền tảng, năm yếu tố cốt lõi, một chuỗi giá trị liền mạch.</p>
+  </div></div>
+</section>
+
+<!-- thanh điều khiển -->
+<nav id="bar" aria-label="Điều hướng slide">
+  <img class="logo" src="assets/vtc-logo.png" alt="">
+  <button class="ctl" id="prev" aria-label="Slide trước"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 5l-7 7 7 7"/></svg></button>
+  <div id="ticks"></div>
+  <span id="count"></span>
+  <button class="ctl" id="next" aria-label="Slide sau"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 5l7 7-7 7"/></svg></button>
+  <button class="ctl" id="ov-btn" aria-label="Xem toàn cảnh (O)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg></button>
+  <button class="ctl" id="fs-btn" aria-label="Toàn màn hình (F)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
+</nav>
+
+<div id="overview" role="dialog" aria-label="Toàn cảnh slide"><h3>Toàn cảnh</h3><div id="ov-grid"></div></div>
+</div>
+</div>
+
+<script>
+(() => {
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const RM = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const NS = 'http://www.w3.org/2000/svg';
+const esc = s => String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;');
+
+/* ================= Trống đồng ================= */
+function drum(el){
+  const R = 500, c = 500; let s = '';
+  const ring = (r, w, o) => `<circle cx="${c}" cy="${c}" r="${r}" fill="none" stroke="#C9974A" stroke-width="${w}" opacity="${o}"/>`;
+  // ngôi sao trung tâm 14 cánh
+  let star = ''; const n = 14;
+  for (let i = 0; i < n * 2; i++){
+    const a = Math.PI * i / n - Math.PI/2, rr = i % 2 ? 34 : 92;
+    star += `${i ? 'L' : 'M'}${(c + rr*Math.cos(a)).toFixed(1)},${(c + rr*Math.sin(a)).toFixed(1)}`;
+  }
+  s += `<g class="ring" data-k="0.6"><path d="${star}Z" fill="#C9974A" opacity=".9"/>${ring(110,2,.8)}</g>`;
+  // vành tia nhỏ
+  let ticks = '';
+  for (let i = 0; i < 72; i++){ const a = i*Math.PI/36; ticks += `<line x1="${c+128*Math.cos(a)}" y1="${c+128*Math.sin(a)}" x2="${c+150*Math.cos(a)}" y2="${c+150*Math.sin(a)}" stroke="#C9974A" stroke-width="2" opacity=".55"/>`; }
+  s += `<g class="ring" data-k="-1">${ticks}${ring(160,1.5,.6)}</g>`;
+  // vành chim Lạc cách điệu (hình mũi tên)
+  let birds = '';
+  for (let i = 0; i < 18; i++){ const a = i*360/18; birds += `<path transform="rotate(${a} ${c} ${c}) translate(${c} ${c-215})" d="M-26,8 L0,-12 L26,8 L14,8 L0,-2 L-14,8Z" fill="#E9C98C" opacity=".55"/>`; }
+  s += `<g class="ring" data-k="1.4">${ring(180,1,.45)}${birds}${ring(250,1.5,.5)}</g>`;
+  // vành chấm tròn
+  let dots = '';
+  for (let i = 0; i < 60; i++){ const a = i*Math.PI/30; dots += `<circle cx="${c+285*Math.cos(a)}" cy="${c+285*Math.sin(a)}" r="5" fill="none" stroke="#C9974A" stroke-width="1.5" opacity=".6"/>`; }
+  s += `<g class="ring" data-k="-0.7">${ring(268,1,.4)}${dots}${ring(302,1,.4)}</g>`;
+  // vành hình thoi
+  let zig = 'M'; const zn = 96;
+  for (let i = 0; i <= zn; i++){ const a = i*2*Math.PI/zn, rr = i%2 ? 330 : 350; zig += `${i?'L':''}${(c+rr*Math.cos(a)).toFixed(1)},${(c+rr*Math.sin(a)).toFixed(1)}`; }
+  s += `<g class="ring" data-k="0.9"><path d="${zig}" fill="none" stroke="#C9974A" stroke-width="1.5" opacity=".45"/>${ring(365,2,.5)}</g>`;
+  // vành ngoài (gợi các vòng cung của logo VTC)
+  s += `<g class="ring" data-k="-0.4">${ring(400,1,.3)}<circle cx="${c}" cy="${c}" r="440" fill="none" stroke="#C9974A" stroke-width="10" stroke-dasharray="620 70" opacity=".22"/>${ring(480,1,.2)}</g>`;
+  el.innerHTML = `<svg viewBox="0 0 1000 1000" aria-hidden="true">${s}</svg>`;
+  return $$('.ring', el);
+}
+const drums = $$('[data-drum]').map(el => ({ el, rings: drum(el), slide: el.closest('.slide') }));
+let mx = 0, my = 0, t0 = performance.now();
+function drumLoop(t){
+  const tt = (t - t0) / 1000;
+  drums.forEach(d => {
+    if (!d.slide.classList.contains('active')) return;
+    d.rings.forEach(g => {
+      const k = +g.dataset.k;
+      const rot = (RM ? 0 : tt * 3 * k) + mx * 18 * k;
+      g.setAttribute('transform', `rotate(${rot.toFixed(2)} 500 500)`);
+    });
+    if (!RM) d.el.style.translate = `${mx * -14}px ${my * -14}px`;
+  });
+  requestAnimationFrame(drumLoop);
+}
+requestAnimationFrame(drumLoop);
+
+/* ================= 2. Vấn đề ================= */
+const problems = [
+  { t:'Sự đứt gãy chuỗi giá trị', html:`<h3>Sự đứt gãy chuỗi giá trị</h3><p>4 nhân tố trọng yếu vận hành rời rạc, thiếu kết nối hữu cơ với nhau.</p>
+    <div class="four"><svg viewBox="0 0 640 300"><line x1="170" y1="58" x2="440" y2="58"/><line x1="170" y1="242" x2="440" y2="242"/><line x1="95" y1="96" x2="95" y2="204"/><line x1="525" y1="96" x2="525" y2="204"/></svg>
+    <div class="n" style="left:10px;top:20px">Quản lý IP</div><div class="n" style="left:440px;top:20px">Đội ngũ sáng tạo</div>
+    <div class="n" style="left:10px;top:204px">Kênh phân phối</div><div class="n" style="left:440px;top:204px">Sản xuất</div>
+    <span class="cross" style="left:290px;top:43px">×</span><span class="cross" style="left:290px;top:227px">×</span><span class="cross" style="left:80px;top:135px">×</span><span class="cross" style="left:510px;top:135px">×</span></div>` },
+  { t:'Rào cản chuyển đổi số', html:`<h3>Rào cản chuyển đổi số</h3><p>Phần lớn cơ sở thủ công mỹ nghệ chưa lên được kênh số.</p>
+    <div class="bars"><div class="bar-row"><span>Cơ sở thủ công mỹ nghệ đã tham gia sàn TMĐT</span><strong data-count="45.6">0</strong><div class="track"><div class="fill" data-w="45.6"></div></div></div>
+    <div class="bar-row"><span>Cơ sở gặp rào cản chi phí công nghệ cao</span><strong data-count="55.6">0</strong><div class="track"><div class="fill" data-w="55.6"></div></div></div></div>` },
+  { t:'Vướng mắc pháp lý', html:`<h3>Vướng mắc pháp lý</h3><p>Khai thác IP di sản phải đi qua nhiều lớp thủ tục phức tạp.</p>
+    <div class="law"><span class="k">Luật Di sản văn hóa</span><span>Các Nghị định hướng dẫn</span><span>Cấp phép khai thác</span><span>Quản lý tài sản công</span><span>Sở hữu trí tuệ</span></div>` },
+  { t:'Hàng giả, hàng nhái', html:`<h3>Hàng giả, hàng nhái</h3><p>Số vụ vi phạm bị xử lý trong năm 2023.</p><div class="big" data-count="52390" style="margin-top:34px">0</div><p style="margin-top:12px">vụ vi phạm, chưa kể số vụ chưa bị phát hiện.</p>` },
+  { t:'Yếu hạ tầng bán lẻ và phân phối', html:`<h3>Yếu hạ tầng bán lẻ và phân phối</h3><p>Cả hai kênh đều chưa đủ sức, trong khi IP ngoại chiếm lĩnh thị trường.</p>
+    <div class="tri"><div><b>Onsite</b><span>Kênh tại bảo tàng còn trống trải.</span></div><div><b>Offsite</b><span>Kênh online còn sơ khai.</span></div><div><b>IP ngoại</b><span>Lấn át tuyệt đối trên thị trường.</span></div></div>` },
+];
+const plist = $('#s-prob .plist'), pdet = $('#s-prob .pdetail');
+problems.forEach((p, i) => {
+  plist.insertAdjacentHTML('beforeend', `<button class="pitem" role="tab" data-i="${i}"><b>0${i+1}</b><span>${p.t}</span></button>`);
+  pdet.insertAdjacentHTML('beforeend', `<div class="pane" role="tabpanel">${p.html}</div>`);
+});
+function countUp(el){
+  const to = parseFloat(el.dataset.count), dec = (el.dataset.count.split('.')[1] || '').length;
+  const fmt = v => dec ? v.toFixed(dec).replace('.', ',') + '%' : Math.round(v).toLocaleString('vi-VN');
+  if (RM) { el.textContent = fmt(to); return; }
+  const st = performance.now(), D = 1300;
+  const f = t => { const k = Math.min(1, (t - st) / D), e = 1 - Math.pow(1 - k, 3); el.textContent = fmt(to * e); if (k < 1) requestAnimationFrame(f); };
+  requestAnimationFrame(f);
+}
+function showProblem(i){
+  $$('.pitem', plist).forEach((b, j) => { b.classList.toggle('on', j === i); b.setAttribute('aria-selected', j === i); });
+  $$('.pane', pdet).forEach((p, j) => p.classList.toggle('on', j === i));
+  const pane = $$('.pane', pdet)[i];
+  $$('[data-count]', pane).forEach(countUp);
+  $$('.fill', pane).forEach(f => { f.style.width = 0; requestAnimationFrame(() => requestAnimationFrame(() => f.style.width = f.dataset.w + '%')); });
+}
+plist.addEventListener('click', e => { const b = e.target.closest('.pitem'); if (b) showProblem(+b.dataset.i); });
+plist.addEventListener('mouseover', e => { const b = e.target.closest('.pitem'); if (b && !b.classList.contains('on')) showProblem(+b.dataset.i); });
+
+/* ================= 3. Vị thế ================= */
+const icons = {
+  bank:'<path d="M3 10l13-6 13 6M5 10v14M11 10v14M21 10v14M27 10v14M3 27h26"/>',
+  chip:'<rect x="8" y="8" width="16" height="16" rx="2"/><path d="M12 3v5M20 3v5M12 24v5M20 24v5M3 12h5M3 20h5M24 12h5M24 20h5"/>',
+  link:'<circle cx="8" cy="16" r="4"/><circle cx="24" cy="8" r="4"/><circle cx="24" cy="24" r="4"/><path d="M12 14l8-4M12 18l8 4"/>'
+};
+[
+  ['bank','Vị thế chính danh thể chế',['Trực thuộc Bộ chủ quản','Đặc quyền tiếp cận IP di sản gốc','Lợi thế hợp tác, khai thác tài sản công','Lợi thế kết nối']],
+  ['chip','Năng lực nội tại',['Chuỗi năng lực số','Tập khách hàng tương đồng','Giao thoa về định hướng']],
+  ['link','Vị thế kết nối',['Doanh nghiệp lâu năm trong lĩnh vực media và nội dung số','Uy tín trong kết nối hợp tác với doanh nghiệp trong và ngoài nước']],
+].forEach(([ic, h, li]) => $('#s-pos .pillars').insertAdjacentHTML('beforeend',
+  `<article class="pillar"><div class="ico"><svg viewBox="0 0 32 32">${icons[ic]}</svg></div><h3>${h}</h3><ul>${li.map(x => `<li>${x}</li>`).join('')}</ul></article>`));
+$$('.pillar').forEach(p => p.addEventListener('pointermove', e => {
+  const r = p.getBoundingClientRect();
+  p.style.setProperty('--mx', ((e.clientX - r.left) / r.width * 100) + '%');
+  p.style.setProperty('--my', ((e.clientY - r.top) / r.height * 100) + '%');
+}));
+
+/* ================= 4. Tính cần thiết ================= */
+const needL = ['Sự đứt gãy chuỗi giá trị','Rào cản chuyển đổi số','Vướng mắc pháp lý','Hàng giả, hàng nhái','Yếu hạ tầng bán lẻ và phân phối'];
+const needR = ['Nền tảng liên kết','Dịch vụ sẵn sàng','Chính danh thể chế','Truy xuất, bảo chứng','Thương hiệu và omnichannel'];
+const wrapn = $('#s-need .wrapn'), nsvg = $('#need-svg');
+needL.forEach((t, i) => $('.col-l', wrapn).insertAdjacentHTML('beforeend', `<div class="np" tabindex="0" data-i="${i}">${t}</div>`));
+needR.forEach((t, i) => $('.col-r', wrapn).insertAdjacentHTML('beforeend', `<div class="np" tabindex="0" data-i="${i}">${t}</div>`));
+function needPaths(){
+  nsvg.innerHTML = '';
+  const H = 520, step = (H - 84) / 4;
+  for (let i = 0; i < 5; i++){
+    const y = 42 + i * step;
+    const p1 = document.createElementNS(NS, 'path');
+    p1.setAttribute('d', `M420,${y} C600,${y} 600,260 712,260`); p1.dataset.i = i;
+    const p2 = document.createElementNS(NS, 'path');
+    p2.setAttribute('d', `M712,260 C824,260 824,${y} 1004,${y}`); p2.dataset.i = i;
+    [p1, p2].forEach(p => { nsvg.appendChild(p); const L = p.getTotalLength(); p.style.strokeDasharray = L; p.style.strokeDashoffset = L; });
+  }
+}
+needPaths();
+function needDraw(){ $$('path', nsvg).forEach((p, k) => { p.style.transition = 'none'; p.style.strokeDashoffset = p.style.strokeDasharray; requestAnimationFrame(() => { p.style.transition = `stroke-dashoffset 1s ${(k%2 ? .5 : 0) + (k>>1)*.08 + .3}s cubic-bezier(.2,.7,.2,1), stroke .3s, opacity .3s`; p.style.strokeDashoffset = 0; }); }); }
+function needHot(i){
+  wrapn.classList.toggle('focus', i != null);
+  $$('.np', wrapn).forEach(n => n.classList.toggle('hot', +n.dataset.i === i));
+  $$('path', nsvg).forEach(p => p.classList.toggle('hot', +p.dataset.i === i));
+}
+wrapn.addEventListener('mouseover', e => { const n = e.target.closest('.np'); if (n) needHot(+n.dataset.i); });
+wrapn.addEventListener('mouseleave', () => needHot(null));
+wrapn.addEventListener('focusin', e => { const n = e.target.closest('.np'); if (n) needHot(+n.dataset.i); });
+
+/* ================= 5. Chủ thể ================= */
+const actors = [
+  { n:'1', l:['Chủ thể sở hữu','IP di sản'], who:'Bảo tàng, khu di tích, cơ quan quản lý văn hóa.', x:500, y:80 },
+  { n:'2', l:['Nhà thiết kế,','sáng tạo'], who:'Studio thiết kế, nghệ nhân, doanh nghiệp.', x:770, y:250 },
+  { n:'3', l:['Nhà sản xuất'], who:'Xưởng thủ công, nhà máy gia công: lụa, gốm, sơn mài, kim loại, nhựa/resin.', x:680, y:540 },
+  { n:'4', l:['Kênh phân phối'], who:'Cửa hàng bảo tàng/di tích, cửa hàng lưu niệm, chuỗi bán lẻ, sàn thương mại điện tử.', x:320, y:540 },
+  { n:'5', l:['Người tiêu dùng'], who:'Khách du lịch quốc tế và nội địa, học sinh, sinh viên, cơ quan tổ chức.', x:230, y:250 },
+  { n:'6', l:['Khung pháp lý'], who:'Luật Sở hữu trí tuệ, Luật Di sản văn hóa, cơ chế cấp phép và chống hàng giả.', x:500, y:330, center:true },
+];
+const flows = [
+  [0,1,'Cấp quyền sử dụng IP, cung cấp tư liệu và câu chuyện di sản', 40],
+  [1,2,'Giao thiết kế, mẫu thử và giám sát chất lượng', 34],
+  [2,1,'Giao sản phẩm mẫu, phản hồi', 34],
+  [2,3,'Cung cấp sản phẩm', 30],
+  [3,4,'Bán sản phẩm, cung cấp trải nghiệm mua sắm', 34],
+  [4,3,'Doanh thu và phản hồi', 34],
+  [3,0,'Chia sẻ doanh thu, phản hồi, nâng cao nhận thức di sản', -60],
+  ...[0,1,2,3,4].map(k => [5,k,'Nền tảng pháp lý và giám sát tuân thủ', 0, true])
+];
+const asvg = $('#act-svg');
+const flowEls = [];
+flows.forEach(([a, b, label, bend, legal], k) => {
+  const A = actors[a], B = actors[b];
+  const mxp = (A.x + B.x) / 2, myp = (A.y + B.y) / 2;
+  const dx = B.x - A.x, dy = B.y - A.y, L = Math.hypot(dx, dy);
+  const cx = mxp + (-dy / L) * bend, cy = myp + (dx / L) * bend;
+  const d = `M${A.x},${A.y} Q${cx},${cy} ${B.x},${B.y}`;
+  const p = document.createElementNS(NS, 'path');
+  p.setAttribute('d', d); p.setAttribute('class', 'flow' + (legal ? ' legal' : '')); p.dataset.a = a; p.dataset.b = b; p.dataset.k = k;
+  asvg.appendChild(p);
+  const dot = document.createElementNS(NS, 'circle');
+  dot.setAttribute('r', legal ? 3 : 5); dot.setAttribute('class', 'pulse'); dot.dataset.k = k;
+  if (!RM) dot.innerHTML = `<animateMotion dur="${legal ? 3.4 : 2.8}s" begin="${(k*0.37).toFixed(2)}s" repeatCount="indefinite" keyPoints="0.12;0.88" keyTimes="0;1" calcMode="linear" path="${d}"/>`;
+  else dot.setAttribute('opacity', 0);
+  asvg.appendChild(dot);
+  flowEls.push({ p, dot, a, b, label, legal });
+});
+actors.forEach((A, i) => {
+  const r = A.center ? 78 : 74;
+  const g = document.createElementNS(NS, 'g');
+  g.setAttribute('class', 'anode' + (A.center ? ' center' : '')); g.setAttribute('tabindex', 0); g.setAttribute('role', 'button');
+  g.setAttribute('aria-label', A.l.join(' ')); g.dataset.i = i;
+  const ly = A.y - (A.l.length - 1) * 10 + 14;
+  g.innerHTML = `<circle class="bg" cx="${A.x}" cy="${A.y}" r="${r}"/><text class="num" x="${A.x}" y="${A.y - 26}">${A.n}</text>` +
+    A.l.map((t, j) => `<text x="${A.x}" y="${ly + j * 21}">${t}</text>`).join('');
+  asvg.appendChild(g);
+});
+const apanel = $('#s-act .apanel');
+function actFocus(i){
+  $$('.anode', asvg).forEach(n => n.classList.toggle('on', +n.dataset.i === i));
+  asvg.classList.toggle('focus', i != null);
+  if (i == null){
+    apanel.innerHTML = `<h3>Chuỗi giá trị khép kín</h3><p class="who">Năm chủ thể nối thành vòng, khung pháp lý ở trung tâm giám sát tất cả. Chọn một chủ thể để xem các dòng trao đổi.</p>
+      <ul>${flows.slice(0,7).map(f => `<li><i>${actors[f[0]].n}→${actors[f[1]].n}</i><span>${f[2]}</span></li>`).join('')}</ul>`;
+    flowEls.forEach(f => { f.p.classList.remove('hot'); f.dot.classList.remove('hot'); });
+    return;
+  }
+  const A = actors[i];
+  const mine = flowEls.filter(f => f.a === i || f.b === i);
+  flowEls.forEach(f => { const h = mine.includes(f); f.p.classList.toggle('hot', h); f.dot.classList.toggle('hot', h); });
+  const uniq = [...new Map(mine.map(f => [(f.legal ? 'L' : '') + f.a + '-' + f.b, f])).values()].filter((f, k, arr) => !(f.legal && arr.findIndex(x => x.legal) !== k));
+  apanel.innerHTML = `<h3>${A.n}. ${A.l.join(' ').replace(',', '')}</h3><p class="who">${A.who}</p>
+    <ul>${uniq.map(f => `<li><i>${f.a === i ? '→' : '←'}</i><span>${f.legal && f.a === i ? 'Đến tất cả chủ thể: ' : ''}${f.label}${f.a === i ? '' : ` <span class="muted">(từ ${actors[f.a].l.join(' ').replace(',', '').toLowerCase()})</span>`}${f.a === i && !f.legal ? ` <span class="muted">(đến ${actors[f.b].l.join(' ').replace(',', '').toLowerCase()})</span>` : ''}</span></li>`).join('')}</ul>
+    <p class="tip">Bấm ra ngoài để xem toàn bộ.</p>`;
+}
+asvg.addEventListener('mouseover', e => { const n = e.target.closest('.anode'); if (n) actFocus(+n.dataset.i); });
+asvg.addEventListener('focusin', e => { const n = e.target.closest('.anode'); if (n) actFocus(+n.dataset.i); });
+asvg.addEventListener('mouseleave', () => actFocus(null));
+actFocus(null);
+
+/* ================= 6. SOP ================= */
+const sop = [
+  ['Xây dựng IP',['Kiểm kê và định giá tài sản IP','Xây dựng CSDL và chính sách IP']],
+  ['Điều nghiên',['Nghiên cứu phân khúc khách hàng','Rà soát bộ sưu tập và chọn lọc nội dung khai thác','Xác định mô hình khai thác và đối tác']],
+  ['Sáng tạo',['Định nghĩa vấn đề thiết kế','Ý tưởng hóa','Chuyển hóa yếu tố văn hóa vào thiết kế','Làm mẫu và duyệt concept nội bộ','Thẩm định, phê duyệt','Kiểm thử với người dùng']],
+  ['Sản xuất',['Lập tech pack và tiêu chuẩn kỹ thuật','Đánh giá và lựa chọn nhà cung cấp','Làm mẫu chuẩn và sản xuất thử','Kiểm soát chất lượng trong sản xuất','Kiểm tra trước khi xuất hàng','Truy xuất nguồn gốc và hồ sơ lô hàng']],
+  ['Phân phối và đánh giá',['Thiết lập kênh phân phối đa điểm','Cấp phép, phân phối','Marketing và trải nghiệm khách hàng mới','Theo dõi hiệu quả bán hàng']],
+  ['Sử dụng và phản hồi',['Chăm sóc khách hàng','Thu thập phản hồi và tối ưu vòng lặp sản phẩm','Đánh giá và tái đầu tư']],
+];
+const track = $('#s-sop .sop-track');
+sop.forEach(([n], i) => track.insertAdjacentHTML('beforeend', `<button class="stage-btn" data-i="${i}"><span class="dot">${i}</span><span>${n}</span></button>`));
+let sopTimer = null;
+function showSop(i){
+  $$('.stage-btn', track).forEach((b, j) => { b.classList.toggle('on', j === i); b.classList.toggle('done', j < i); });
+  $('.sop-prog', track).style.width = (i / 5 * 92) + '%';
+  const [n, steps] = sop[i];
+  $('#s-sop .nm').textContent = `${i}. ${n}`;
+  $('#s-sop .cnt').textContent = `${steps.length} bước trong giai đoạn này`;
+  $('#s-sop .steps').innerHTML = steps.map((s, k) => `<div class="step" style="animation-delay:${k*70}ms"><b>${i}.${k+1}</b><span>${s}</span></div>`).join('');
+}
+track.addEventListener('click', e => { const b = e.target.closest('.stage-btn'); if (b){ stopSop(); showSop(+b.dataset.i); } });
+function stopSop(){ clearInterval(sopTimer); sopTimer = null; $('#sop-play span').textContent = 'Chạy cả quy trình'; }
+$('#sop-play').addEventListener('click', () => {
+  if (sopTimer) return stopSop();
+  let i = 0; showSop(0); $('#sop-play span').textContent = 'Dừng';
+  sopTimer = setInterval(() => { i++; if (i > 5) return stopSop(); showSop(i); }, 2600);
+});
+showSop(0);
+
+/* ================= 7. Hệ sinh thái ================= */
+const eco = [
+  { t:'Tư liệu di sản', sub:'Nguồn tư liệu gốc đi vào nền tảng.', g:[
+    ['Tác nhân',['Đơn vị sở hữu, quản lý tư liệu di sản']],
+    ['Dữ liệu',['CSDL di sản gốc','CSDL quốc gia']],
+    ['Dòng trao đổi',['Cung cấp tư liệu, cấp quyền khai thác','Quyền chia sẻ','Khai thác tư liệu'],1]] },
+  { t:'Thiết kế', sub:'Ý tưởng được thẩm định và bảo hộ trước khi khai thác.', g:[
+    ['Tác nhân',['Đơn vị sáng tạo và thiết kế','Hội đồng thẩm định thiết kế','Cục Bản quyền tác giả']],
+    ['Dòng trao đổi',['Gửi thiết kế','Phê duyệt thiết kế','Đăng ký bản quyền','Lưu hồ sơ thiết kế'],1]] },
+  { t:'Sản xuất', sub:'Thiết kế được cấp quyền và chuyển thành lô hàng có định danh.', g:[
+    ['Tác nhân',['Nhà đầu tư, đơn vị khai thác thiết kế','Nhà sản xuất']],
+    ['Dòng trao đổi',['Chọn thiết kế, yêu cầu hợp tác','Cấp quyền khai thác thiết kế','Tạo hồ sơ và lệnh sản xuất','Cấp quyền sản xuất','SKU + UID'],1]] },
+  { t:'Phân phối', sub:'Sản phẩm đến tay khách qua nhiều điểm bán.', g:[
+    ['Điểm bán',['Gian hàng điện tử','Quầy lưu niệm, POS','Đối tác, đại lý']],
+    ['Dòng trao đổi',['Danh mục SKU','Phân bổ sản phẩm','Bán hàng, giao nhận đến khách hàng'],1]] },
+  { t:'Dữ liệu và phân tích', sub:'Mọi sự kiện được đồng bộ để truy xuất, xác thực và học từ thị trường.', g:[
+    ['Hệ thống',['Hệ thống truy xuất','Hệ thống bảo chứng','Nhà cung cấp dịch vụ xác thực và truy xuất']],
+    ['Dòng dữ liệu',['Dữ liệu sản xuất','Dữ liệu phân phối','Dữ liệu bán hàng','Đồng bộ dữ liệu truy xuất và xác thực','Phản hồi từ thị trường','Truy xuất, xác thực, phản hồi từ khách hàng'],1]] },
+];
+const esvg = $('#eco-svg'), EC = { x:360, y:350 }, ER = 255;
+const epos = eco.map((_, i) => { const a = -Math.PI/2 + i * 2*Math.PI/5; return { x: EC.x + ER*Math.cos(a), y: EC.y + ER*Math.sin(a) }; });
+let eh = `<circle class="orbit" cx="${EC.x}" cy="${EC.y}" r="${ER}" id="eco-orbit"/>`;
+epos.forEach((p, i) => eh += `<line class="spoke" data-i="${i}" x1="${EC.x}" y1="${EC.y}" x2="${p.x}" y2="${p.y}"/>`);
+const orbitD = `M${EC.x},${EC.y-ER} a${ER},${ER} 0 1,1 -0.1,0`;
+if (!RM) for (let k = 0; k < 5; k++) eh += `<circle r="5" fill="#E9C98C"><animateMotion dur="10s" begin="${-k*2}s" repeatCount="indefinite" path="${orbitD}"/></circle>`;
+eh += `<circle cx="${EC.x}" cy="${EC.y}" r="118" fill="#C9974A" opacity=".12"/><circle cx="${EC.x}" cy="${EC.y}" r="98" fill="#22397A" stroke="#C9974A" stroke-width="2"/>
+  <text x="${EC.x}" y="${EC.y-8}" text-anchor="middle" fill="#ECEFF5" font-size="16" font-weight="600">NỀN TẢNG</text>
+  <text x="${EC.x}" y="${EC.y+18}" text-anchor="middle" fill="#E9C98C" font-size="20" font-weight="700" font-family="Fraunces,serif">VTC Merchandise</text>`;
+epos.forEach((p, i) => {
+  const words = eco[i].t.split(' ');
+  const lines = words.length > 2 ? [words.slice(0, 2).join(' '), words.slice(2).join(' ')] : [eco[i].t];
+  eh += `<g class="enode" data-i="${i}" tabindex="0" role="button" aria-label="${eco[i].t}"><circle cx="${p.x}" cy="${p.y}" r="66"/>
+    <text class="num" x="${p.x}" y="${p.y - 12}">${i+1}</text>${lines.map((l, j) => `<text x="${p.x}" y="${p.y + 14 + j*19}">${l}</text>`).join('')}</g>`;
+});
+esvg.innerHTML = eh;
+const epanel = $('#s-eco .epanel');
+function showEco(i){
+  $$('.enode', esvg).forEach(n => n.classList.toggle('on', +n.dataset.i === i));
+  $$('.spoke', esvg).forEach(n => n.classList.toggle('hot', +n.dataset.i === i));
+  const e = eco[i]; let d = 0;
+  epanel.innerHTML = `<p class="kicker">Giai đoạn ${i+1} / 5</p><h3>${e.t}</h3><p class="sub">${e.sub}</p>` +
+    e.g.map(([h, items, fl]) => `<div class="eblock"><h4>${h}</h4><div class="chips">${items.map(x => `<span class="chip${fl ? ' flow-c' : ''}" style="animation-delay:${(d++)*45}ms">${x}</span>`).join('')}</div></div>`).join('');
+}
+esvg.addEventListener('click', e => { const n = e.target.closest('.enode'); if (n) showEco(+n.dataset.i); });
+esvg.addEventListener('mouseover', e => { const n = e.target.closest('.enode'); if (n) showEco(+n.dataset.i); });
+esvg.addEventListener('focusin', e => { const n = e.target.closest('.enode'); if (n) showEco(+n.dataset.i); });
+showEco(0);
+
+/* ================= 8. Đa tác nhân ================= */
+const units = [
+  { n:'IP', c:'#1F3F95', role:'Kho dữ liệu IP', out:['Data IP','IP di sản','Hồ sơ','Dữ liệu nghiên cứu','Không gian','IP sáng tạo','IP phái sinh'], in:['Chủ sở hữu IP','Nắm quyền khai thác IP','Thẩm định, đánh giá'] },
+  { n:'Media', c:'#2A53A3', role:'Sáng tạo IP mới và phái sinh', out:['IP mới','IP phái sinh','Thiết kế sản phẩm, dịch vụ'], in:['Đơn vị chuyển hóa asset','Tác giả, họa sĩ, nhạc sĩ, biên kịch','Đơn vị thiết kế','Đơn vị nghiên cứu'] },
+  { n:'Studio', c:'#1C8FC0', role:'Sản xuất', out:['Sản phẩm merch','Phim, nhạc','Game'], in:['Làng nghề sản xuất','OEM/ODM','Game studio','Hãng phim','Hãng thu âm'] },
+  { n:'Merch', c:'#2F6FD0', role:'Phát hành và phân phối', out:['Cửa hàng','Online shop','Chiến dịch marketing','Sản phẩm bán chéo'], in:['Nhà phát hành','Nhà phân phối','Nhà bán lẻ','Sàn điện tử','Đơn vị bán chéo, ví dụ Starbucks'] },
+  { n:'Merch', c:'#2E9C94', role:'Nhóm hỗ trợ hệ sinh thái', out:['In ấn','Kho vận','Triển lãm','Hệ thống bảo chứng','Hệ thống truy xuất nguồn gốc'], in:['In ấn','Kho vận','Triển lãm','Đơn vị bảo chứng','Đơn vị truy xuất','Công ty luật'] },
+];
+let unitMode = 'out';
+function renderUnits(){
+  $('#s-units .units').innerHTML = units.map((u, i) => `<article class="unit" style="--c:${u.c}"><div class="tag"><img src="assets/vtc-logo.png" alt="VTC"><b>${u.n}</b></div>
+    <p class="role">${u.role}</p><ul>${u[unitMode].map((x, k) => `<li style="animation-delay:${(i*3 + k)*25}ms">${x}</li>`).join('')}</ul></article>`).join('');
+}
+$('#s-units .seg').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  unitMode = b.dataset.mode; $$('#s-units .seg button').forEach(x => x.classList.toggle('on', x === b)); renderUnits();
+});
+renderUnits();
+
+/* ================= 9. Kiến trúc (infographic) ================= */
+const L9 = [
+  { n:'Giao diện', s:'7 cổng', c:'#94C4B2', tiles:7, ch:['Chủ IP','Sáng tạo','Nhà đầu tư','Sản xuất','Phân phối','Dịch vụ ngoài','Quản trị VTC'] },
+  { n:'Ứng dụng', s:'11 mô-đun', c:'#6E9BE8', tiles:11, ch:['Thiết kế','Chất lượng','Sản phẩm, UID','Phân phối','Báo cáo','Khai thác dữ liệu','5 dịch vụ chung'] },
+  { n:'Dữ liệu', s:'5 kho + API', c:'#E0AE5E', tiles:8, ch:['SKU, UID','Giao dịch','Số gốc','Chuẩn hóa','Sáng tạo','API','AI'] },
+  { n:'Hạ tầng', s:'Cloud', c:'#8C9BC8', tiles:6, ch:['Lưu trữ','Mạng','Bảo mật','Định danh','Sao lưu','Giám sát'] },
+];
+const GW = ['Thẩm định','Bản quyền','Truy xuất','Bảo chứng','CSDL quốc gia','Online shop','Hệ thống khác'];
+const A9 = { cx:520, hw:230, hh:115, th:20, cy:[120,255,390,525] };
+(function buildArch(){
+  const svg = $('#arch-svg'); let h = '';
+  const tipX = A9.cx - A9.hw;
+  // cổng tích hợp bên trái, nối vào tầng ứng dụng và dữ liệu
+  GW.forEach((g, i) => {
+    const y = 150 + i * 62, tgt = i < 3 ? A9.cy[1] : A9.cy[2];
+    const d = `M150,${y} C230,${y} 220,${tgt} ${tipX},${tgt}`;
+    h += `<path class="gwline" d="${d}"/>`;
+    if (!RM) h += `<circle r="3" fill="#E9C98C"><animateMotion dur="2.6s" begin="${i*.35}s" repeatCount="indefinite" path="${d}"/></circle>`;
+    h += `<g class="gw"><circle cx="150" cy="${y}" r="9"/><text x="132" y="${y+5}">${g}</text></g>`;
+  });
+  h += `<text x="150" y="112" fill="#E9C98C" font-size="15" font-weight="700" text-anchor="end">Cổng tích hợp</text>`;
+  // đường nối dọc giữa các tầng ở hai mép
+  for (let i = 0; i < 3; i++) [A9.cx - A9.hw, A9.cx + A9.hw].forEach((x, k) => {
+    const d = `M${x},${A9.cy[i+1]} L${x},${A9.cy[i] + A9.th}`;
+    h += `<path class="vlink" d="${d}"/>`;
+    if (!RM) h += `<circle r="3.5" fill="#94C4B2"><animateMotion dur="1.8s" begin="${i*.4 + k*.9}s" repeatCount="indefinite" path="${d}"/></circle>`;
+  });
+  // các tấm, vẽ từ dưới lên
+  for (let i = 3; i >= 0; i--){
+    const L = L9[i], cy = A9.cy[i], cx = A9.cx, w = A9.hw, hh = A9.hh, t = A9.th;
+    const top = `${cx},${cy-hh} ${cx+w},${cy} ${cx},${cy+hh} ${cx-w},${cy}`;
+    const left = `${cx-w},${cy} ${cx},${cy+hh} ${cx},${cy+hh+t} ${cx-w},${cy+t}`;
+    const right = `${cx+w},${cy} ${cx},${cy+hh} ${cx},${cy+hh+t} ${cx+w},${cy+t}`;
+    const cols = Math.ceil(Math.sqrt(L.tiles)), rows = Math.ceil(L.tiles / cols), cell = 150 / cols, ts = cell * .7;
+    let tiles = '';
+    for (let k = 0; k < L.tiles; k++){
+      const r = Math.floor(k / cols), c = k % cols;
+      const u = -75 + c*cell + (cell-ts)/2, v = -75 + (150 - cell*rows)/2 + r*cell + (cell-ts)/2;
+      tiles += `<rect class="tile" x="${u.toFixed(1)}" y="${v.toFixed(1)}" width="${ts.toFixed(1)}" height="${ts.toFixed(1)}" rx="5" fill="${L.c}" style="animation-delay:${(k*.18).toFixed(2)}s"/>`;
+    }
+    h += `<g class="plate" data-i="${i}" tabindex="0" role="button" aria-label="Tầng ${i+1}: ${L.n}">
+      <polygon points="${left}" fill="${L.c}" opacity=".55"/><polygon points="${right}" fill="${L.c}" opacity=".35"/>
+      <polygon class="top" points="${top}" fill="#132D63" fill-opacity=".94" stroke="${L.c}" stroke-width="1.5"/>
+      <g transform="matrix(1,.5,-1,.5,${cx},${cy})">${tiles}</g></g>`;
+  }
+  L9.forEach((L, i) => h += `<path class="lead9" data-i="${i}" d="M${A9.cx + A9.hw + 14},${A9.cy[i]} H895" stroke="${L.c}"/>`);
+  svg.innerHTML = h;
+  $('#s-arch .legend9').innerHTML = L9.map((L, i) => `<button class="lrow" data-i="${i}" style="--c:${L.c};top:${A9.cy[i] - 62}px"><b>0${i+1}</b>
+    <span class="nm"><span>${L.n}</span><em>${L.s}</em></span><span class="ch9">${L.ch.map(x => `<span>${x}</span>`).join('')}</span></button>`).join('');
+})();
+function archOn(i){
+  $$('#arch-svg .plate').forEach(p => { const j = +p.dataset.i; p.classList.toggle('on', j === i); p.classList.toggle('dim', j < i); });
+  $$('#s-arch .lrow').forEach(r => r.classList.toggle('on', +r.dataset.i === i));
+  $$('#arch-svg .lead9').forEach(r => r.classList.toggle('on', +r.dataset.i === i));
+  $('#s-arch .legend9').classList.add('focus');
+}
+['mouseover','focusin','click'].forEach(ev => $('#s-arch .arch2').addEventListener(ev, e => { const t = e.target.closest('.plate, .lrow'); if (t) archOn(+t.dataset.i); }));
+archOn(0);
+
+/* ================= 10. BASE ================= */
+const base = [
+  ['Nền tảng hệ sinh thái','Hạ tầng số chung kết nối mọi tác nhân, từ tư liệu đến phân phối.'],
+  ['Hệ thống bảo chứng','Xác thực sản phẩm chính hãng bằng QR, NFC hoặc fingerprint.'],
+  ['Hệ thống truy xuất','Ghi lại toàn bộ vòng đời sản phẩm theo UID.'],
+  ['Gian hàng dữ liệu sáng tạo','Kho thiết kế và dữ liệu sáng tạo sẵn sàng khai thác.'],
+  ['Gian hàng giới thiệu sản phẩm','Điểm trưng bày và bán sản phẩm chính thức.'],
+];
+const bw = $('#s-base .base-wrap');
+base.forEach(([t, d], i) => {
+  const a = -Math.PI/2 + i * 2*Math.PI/5;
+  const x = 50 + 36 * Math.cos(a), y = 50 + 38 * Math.sin(a);
+  bw.insertAdjacentHTML('beforeend', `<button class="bel" style="left:${x}%;top:${y}%"><b>${i+1}</b><span>${t}</span><p>${d}</p></button>`);
+});
+
+/* ================= 11. Truy xuất ================= */
+const tSteps = ['Khởi tạo hồ sơ','Sinh UID','Gắn UID','Sản xuất','Nhập kho','Điều chuyển','Bán hàng','Quét, tra cứu'];
+const tLanes = [['Nền tảng VTC Merchandise',[0,1],'API tích hợp: hồ sơ gốc, quyền khai thác'],['Nhà sản xuất',[2,3,4],'App thu thập: dữ liệu lô, sự kiện sản xuất'],['Kênh phân phối',[5,6],'App thu thập: sự kiện lưu chuyển'],['Khách hàng',[7],'Cổng truy xuất: lượt quét, phản hồi']];
+$('#s-trace .lanes').innerHTML = tLanes.map(([n, ids, ch]) => `<div class="lane"><h4>${n}</h4><div class="lsteps">${ids.map(i => `<div class="lstep" data-i="${i}"><b>0${i+1}</b><span>${tSteps[i]}</span></div>`).join('')}</div><div class="ch">${ch}</div></div>`).join('');
+const sysSteps = [['Tiếp nhận UID và hồ sơ','UID, hồ sơ gốc'],['Ghi nhận CTE/KDE','Sự kiện vòng đời'],['Lưu lịch sử theo thời gian','Nhật ký bất biến'],['Tra cứu, báo cáo, cảnh báo','Nguồn gốc, trạng thái']];
+$('#s-trace .sysbox').insertAdjacentHTML('beforeend', sysSteps.map(([a, b]) => `<div class="sys"><b>${a}</b><small>${b}</small></div>`).join(''));
+const rFields = ['Câu chuyện di sản','Nguồn gốc','Lô sản xuất','Lịch sử lưu chuyển','Trạng thái hiện tại'];
+const trData = [
+  { sys:0, log:'Tạo hồ sơ gốc từ bộ sưu tập', f:{0:'Hoa văn trống đồng Ngọc Lũ', 1:'Bảo tàng Lịch sử Quốc gia, đã cấp quyền khai thác'} },
+  { sys:0, log:'Sinh UID cho lô sản phẩm', uid:'VTC-BTLS-2026-0148' },
+  { sys:1, log:'Gắn tem UID lên sản phẩm' },
+  { sys:1, log:'Ghi nhận sản xuất lô SX-0412', f:{2:'Lô SX-0412, xưởng gốm Bát Tràng'} },
+  { sys:2, log:'Nhập kho trung tâm', f:{3:'Kho trung tâm'}, st:'Trong kho' },
+  { sys:2, log:'Điều chuyển đến quầy bảo tàng', f:{3:'Kho trung tâm, quầy bảo tàng'}, st:'Đang trưng bày' },
+  { sys:2, log:'Bán tại quầy POS', f:{3:'Kho trung tâm, quầy bảo tàng, đã bán'}, st:'Đã bán' },
+  { sys:3, log:'Khách quét tra cứu, xác nhận nguồn gốc', st:'Đã bán, 1 lượt tra cứu' },
+];
+let tr = -1, trTimer = null;
+function trReset(){
+  tr = -1; clearInterval(trTimer); trTimer = null; $('#tr-auto').textContent = 'Tự chạy';
+  $$('#s-trace .lstep').forEach(s => s.classList.remove('now', 'done'));
+  $$('#s-trace .sys').forEach(s => s.classList.remove('on'));
+  $('#s-trace .logbox ol').innerHTML = '<li class="empty" style="display:block;background:none">Chưa có sự kiện. Bấm “Bước tiếp theo” để bắt đầu.</li>';
+  $('#s-trace .uid').textContent = 'UID: chưa sinh';
+  $('#s-trace .rfs').innerHTML = rFields.map((f, i) => `<div class="rf"><span>${f}</span><span class="pend" data-f="${i}">Chờ dữ liệu</span></div>`).join('');
+}
+function trStep(){
+  if (tr >= 7){ trReset(); }
+  tr++;
+  const d = trData[tr];
+  $$('#s-trace .lstep').forEach(s => { const i = +s.dataset.i; s.classList.toggle('now', i === tr); s.classList.toggle('done', i < tr); });
+  $$('#s-trace .sys').forEach((s, i) => s.classList.toggle('on', i === d.sys));
+  const ol = $('#s-trace .logbox ol'); const em = $('.empty', ol); if (em) em.remove();
+  const time = `${String(8 + tr).padStart(2, '0')}:${String((tr * 17) % 60).padStart(2, '0')}`;
+  ol.insertAdjacentHTML('afterbegin', `<li><code>${time}</code><span>0${tr+1} · ${d.log}</span></li>`);
+  if (d.uid) $('#s-trace .uid').textContent = 'UID: ' + d.uid;
+  const setF = (k, v) => { const el = $(`#s-trace [data-f="${k}"]`); el.style.opacity = 0; setTimeout(() => { el.textContent = v; el.classList.remove('pend'); el.style.opacity = 1; }, 150); };
+  if (d.f) Object.entries(d.f).forEach(([k, v]) => setF(k, v));
+  if (d.st) setF(4, d.st);
+  if (tr === 7){ clearInterval(trTimer); trTimer = null; $('#tr-auto').textContent = 'Tự chạy'; $('#tr-next span').textContent = 'Chạy lại'; }
+  else $('#tr-next span').textContent = 'Bước tiếp theo';
+}
+$('#tr-next').addEventListener('click', () => { if (trTimer){ clearInterval(trTimer); trTimer = null; $('#tr-auto').textContent = 'Tự chạy'; } trStep(); });
+$('#tr-reset').addEventListener('click', () => { trReset(); $('#tr-next span').textContent = 'Bước tiếp theo'; });
+$('#tr-auto').addEventListener('click', () => {
+  if (trTimer){ clearInterval(trTimer); trTimer = null; $('#tr-auto').textContent = 'Tự chạy'; return; }
+  if (tr >= 7) trReset();
+  $('#tr-auto').textContent = 'Tạm dừng'; trStep(); trTimer = setInterval(trStep, 1400);
+});
+trReset();
+
+/* ================= 12. Bảo chứng ================= */
+const aRows = [
+  ['Nền tảng VTC Merchandise',[['01','Khởi tạo hồ sơ bảo chứng','API tích hợp: UID, hồ sơ sản phẩm']]],
+  ['Nhà đầu tư, khai thác thiết kế',[['02','Đánh giá rủi ro','Cổng quản trị bảo chứng'],['03','Chọn phương án xác thực','QR, NFC hoặc fingerprint']]],
+  ['Nhà sản xuất',[['04','Gắn lên sản phẩm, kích hoạt','App thu thập dữ liệu']]],
+  ['Khách hàng, công chúng',[['05','Quét xác thực','Cổng xác thực'],['06','Nhận kết quả, phản ánh nghi ngờ','Kết quả và nhật ký']]],
+];
+$('#s-auth .aflow').innerHTML = aRows.map(([w, st]) => `<div class="arow"><div class="who">${w}</div><div class="what">${st.map(([n, t, s]) => `<div class="astep" data-n="${n}"><b>${n}</b><span>${t}<small>${s}</small></span></div>`).join('')}</div></div>`).join('');
+const samples = [
+  ['Sản phẩm chính hãng', 'ok', 'Hợp lệ', 'Khớp UID và yếu tố {f}. Sản phẩm thuộc lô SX-0412, đã được cấp quyền.'],
+  ['Bản sao chép tem của sản phẩm khác', 'warn', 'Cảnh báo nghi vấn', 'UID này đã được quét ở nơi khác. Hệ thống ghi log và mời bạn gửi phản ánh.'],
+  ['Sản phẩm không có trong hệ thống', 'bad', 'Không hợp lệ', 'Không tìm thấy UID hoặc yếu tố {f} không khớp. Đừng mua sản phẩm này.'],
+];
+const factorSvg = {
+  QR:'<svg viewBox="0 0 10 10" fill="#E9C98C"><rect width="3" height="3"/><rect x="7" width="3" height="3"/><rect y="7" width="3" height="3"/><rect x="4" y="1" width="1" height="2"/><rect x="4" y="4" width="2" height="1"/><rect x="7" y="4" width="1" height="2"/><rect x="5" y="6" width="1" height="1"/><rect x="7" y="7" width="3" height="1"/><rect x="4" y="8" width="2" height="2"/><rect x="9" y="9" width="1" height="1"/><rect x="1" y="4" width="2" height="1"/></svg>',
+  NFC:'<svg viewBox="0 0 24 24" fill="none" stroke="#E9C98C" stroke-width="1.6" stroke-linecap="round"><path d="M7 7a7 7 0 0 1 0 10M10.5 4.5a11 11 0 0 1 0 15M3.5 9.5a3.5 3.5 0 0 1 0 5"/><circle cx="17" cy="12" r="3"/></svg>',
+  Fingerprint:'<svg viewBox="0 0 24 24" fill="none" stroke="#E9C98C" stroke-width="1.4" stroke-linecap="round"><path d="M12 3a8 8 0 0 0-8 8v2M20 13v-2a8 8 0 0 0-3-6.2"/><path d="M8 20c1-2 1.5-4.5 1.5-8a2.5 2.5 0 0 1 5 0c0 3 .5 6 1.5 8"/><path d="M12 11v2c0 3-.5 5.5-1.5 8"/><path d="M6.5 17.5c.6-1.6 1-3.6 1-6a4.5 4.5 0 0 1 9 0v1.5"/></svg>'
+};
+let fac = 'QR', smp = 0, scanning = false;
+$('#s-auth .samples').innerHTML = samples.map((s, i) => `<button class="sample${i === 0 ? ' on' : ''}" role="radio" aria-checked="${i === 0}" data-i="${i}">${s[0]}</button>`).join('');
+const frame = $('#s-auth .frame'); frame.innerHTML = factorSvg.QR;
+const astep = n => $$('#s-auth .astep').forEach(a => a.classList.toggle('on', n.includes(a.dataset.n)));
+$('#s-auth .factors').addEventListener('click', e => {
+  const b = e.target.closest('.factor'); if (!b) return;
+  fac = b.dataset.f; $$('#s-auth .factor').forEach(x => x.classList.toggle('on', x === b)); frame.innerHTML = factorSvg[fac]; astep(['03','04']);
+});
+$('#s-auth .samples').addEventListener('click', e => {
+  const b = e.target.closest('.sample'); if (!b) return;
+  smp = +b.dataset.i; $$('#s-auth .sample').forEach(x => { x.classList.toggle('on', x === b); x.setAttribute('aria-checked', x === b); });
+});
+$('#scan-btn').addEventListener('click', () => {
+  if (scanning) return; scanning = true;
+  const v = $('#s-auth .viewer'), res = $('#s-auth .result');
+  v.classList.add('scanning'); res.className = 'result'; res.innerHTML = `<b>Đang đối chiếu…</b><span>Kiểm tra UID và yếu tố ${fac}, ghi log.</span>`;
+  astep(['05']);
+  setTimeout(() => {
+    v.classList.remove('scanning'); scanning = false;
+    const [, cls, t, d] = samples[smp];
+    res.className = 'result ' + cls; res.innerHTML = `<b>${t}</b><span>${d.replace('{f}', fac)}</span>`;
+    astep(['06']);
+  }, RM ? 200 : 1500);
+});
+
+/* ================= 13. Gian hàng ================= */
+const hots = [
+  { x:47, y:52, t:'Exit through retail', d:'Lối ra của bảo tàng đi qua gian hàng, biến cảm xúc sau chuyến tham quan thành sản phẩm mang về.', cx:52, cy:30 },
+  { x:20, y:45, t:'Trưng bày chủ đề, tương tác số', d:'Không gian trưng bày theo chủ đề với màn hình tương tác và trải nghiệm immersive.', cx:22, cy:22 },
+  { x:82, y:42, t:'Góc check-in', d:'Bức phù điêu trống đồng làm điểm neo, giữ khách lại và gắn hình ảnh di sản với sản phẩm.', cx:55, cy:22 },
+];
+const shop = $('#s-shop');
+hots.forEach((h, i) => {
+  shop.querySelector('.hots').insertAdjacentHTML('beforeend', `<button class="spot" style="left:${h.x}%;top:${h.y}%" data-i="${i}" aria-label="${h.t}">${i+1}</button>
+    <div class="hcard" style="left:${h.cx}%;top:${h.cy}%" data-i="${i}"><b>${h.t}</b><p>${h.d}</p></div>`);
+  shop.querySelector('.shop-foot').insertAdjacentHTML('beforeend', `<button data-i="${i}">${i+1}. ${h.t}</button>`);
+});
+function shopShow(i){
+  $$('.spot, .hcard, .shop-foot button', shop).forEach(el => el.classList.toggle('on', +el.dataset.i === i));
+}
+shop.addEventListener('click', e => {
+  const b = e.target.closest('.spot, .shop-foot button');
+  if (b){ const i = +b.dataset.i; shopShow($('.hcard.on', shop) && +$('.hcard.on', shop).dataset.i === i ? -1 : i); }
+  else if (!e.target.closest('.hcard')) shopShow(-1);
+});
+
+/* ================= 14. Gian hàng số ================= */
+const dsActors = [
+  ['l','Ban quản trị gian hàng (bảo tàng)','Quản trị nội dung, quản trị sản phẩm, báo cáo',[0,1,4]],
+  ['l','Đơn vị vận hành kho của bảo tàng','Tồn kho, xử lý đơn, bàn giao',[1,2,3]],
+  ['l','Hệ thống truy xuất và bảo chứng','Hồ sơ sản phẩm, UID, hồ sơ gốc',[1,0]],
+  ['r','Khách hàng, công chúng','Khám phá, đặt hàng, đánh giá, quét xác thực',[0,2,3]],
+  ['r','Cổng thanh toán','Thanh toán, trả kết quả',[2]],
+  ['r','Đối tác vận chuyển','Giao hàng, cập nhật trạng thái',[3]],
+];
+const mods = ['Nội dung và câu chuyện di sản','Danh mục, sản phẩm, giá, tồn kho','Giỏ hàng, đơn hàng, thanh toán','Giao nhận, chăm sóc khách hàng','Dữ liệu và báo cáo'];
+dsActors.forEach(([s, t, d, m], i) => $(s === 'l' ? '#ds-left' : '#ds-right').insertAdjacentHTML('beforeend', `<div class="actor" data-m="${m.join(',')}"><b>${t}</b><small>${d}</small></div>`));
+$('#s-dstore .mods').innerHTML = mods.map((m, i) => `<button class="mod" data-i="${i}"><b>${i+1}</b><span>${m}</span></button>`).join('');
+const dsw = $('#s-dstore .ds-wrap');
+function dsFocus(i){
+  dsw.classList.toggle('focus', i != null);
+  $$('.mod', dsw).forEach(m => m.classList.toggle('on', +m.dataset.i === i));
+  $$('.actor', dsw).forEach(a => a.classList.toggle('hot', a.dataset.m.split(',').map(Number).includes(i)));
+}
+$('#s-dstore .mods').addEventListener('mouseover', e => { const m = e.target.closest('.mod'); if (m) dsFocus(+m.dataset.i); });
+$('#s-dstore .mods').addEventListener('focusin', e => { const m = e.target.closest('.mod'); if (m) dsFocus(+m.dataset.i); });
+$('#s-dstore .mods').addEventListener('click', e => { const m = e.target.closest('.mod'); if (m) dsFocus(+m.dataset.i); });
+$('#s-dstore .mods').addEventListener('mouseleave', () => dsFocus(null));
+
+/* ================= 15. Thống kê ================= */
+const donuts = [
+  { t:'Văn phòng phẩm, quà nhỏ và vật phẩm lưu niệm', g:'P4', total:1139, pal:['#0B6E7A','#0E8C99','#1AA3B0','#2DB5C1','#46C0CA','#5FCAD2','#77D2D9','#8FDBE0','#A7E3E7','#BFEBEE','#D3F1F3'],
+    d:[['Khác',27],['Magnet',13],['Postcard',10],['Bút',10],['Sổ tay',6],['Móc khóa',6],['Túi tài liệu',6],['Bộ văn phòng phẩm',5],['Bookmark',4],['Nhóm 2%',2],['Các nhóm nhỏ',11]] },
+  { t:'Thời trang, trang sức và phụ kiện cá nhân', g:'P6', total:725, pal:['#122C6B','#173A85','#1D4799','#2354AD','#2A61C0','#3A70CC','#4E80D4','#6492DC','#7BA4E3','#94B6EA','#C2D4F3'],
+    d:[['Túi',20],['Khăn',16],['Dây chuyền, mặt dây',9],['Vòng tay',8],['Trâm cài',6],['Phụ kiện',6],['Quần, áo',4],['Mỹ phẩm',4],['Huy hiệu, pin',3],['Khác',3],['Các nhóm nhỏ',21]] },
+];
+const dWrap = $('#s-stats .donuts');
+donuts.forEach((D, di) => {
+  const R = 120, C = 2 * Math.PI * R; let off = 0;
+  const segs = D.d.map(([n, v], i) => { const len = v / 100 * C; const s = `<circle class="s" data-i="${i}" cx="165" cy="165" r="${R}" stroke="${D.pal[i]}" stroke-dasharray="0 ${C}" data-len="${len - 2}" data-off="${-off}" stroke-dashoffset="${-off}"><title>${n}: ${v}%</title></circle>`; off += len; return s; }).join('');
+  dWrap.insertAdjacentHTML('beforeend', `<div class="dcard" data-d="${di}"><div class="dsvg"><svg viewBox="0 0 330 330">${segs}</svg><div class="dmid"><div><b>${D.total.toLocaleString('vi-VN')}</b><span>mã sản phẩm nhóm ${D.g}</span></div></div></div>
+    <div><h3>${D.t}</h3><p class="meta">Nhóm ${D.g}, ${D.total.toLocaleString('vi-VN')} mã sản phẩm. Các nhóm nhỏ là phần không ghi nhãn trong biểu đồ gốc.</p>
+    <ul class="legend">${D.d.map(([n, v], i) => `<li data-i="${i}" tabindex="0"><i style="background:${D.pal[i]}"></i>${n}<em>${v}%</em></li>`).join('')}</ul></div></div>`);
+});
+function donutDraw(){
+  $$('#s-stats circle.s').forEach((c, k) => {
+    const C = 2 * Math.PI * 120; c.style.transition = 'none'; c.setAttribute('stroke-dasharray', `0 ${C}`);
+    setTimeout(() => { c.style.transition = 'stroke-dasharray .9s cubic-bezier(.2,.7,.2,1), stroke-width .25s, opacity .25s'; c.setAttribute('stroke-dasharray', `${c.dataset.len} ${C}`); }, RM ? 0 : 300 + (k % 11) * 60);
+  });
+}
+function donutHot(card, i){
+  const D = donuts[+card.dataset.d], mid = $('.dmid', card), sv = $('.dsvg', card);
+  sv.classList.toggle('focus', i != null);
+  $$('circle.s', card).forEach(c => c.classList.toggle('hot', +c.dataset.i === i));
+  $$('.legend li', card).forEach(l => l.classList.toggle('hot', +l.dataset.i === i));
+  if (i == null) mid.innerHTML = `<div><b>${D.total.toLocaleString('vi-VN')}</b><span>mã sản phẩm nhóm ${D.g}</span></div>`;
+  else { const [n, v] = D.d[i]; mid.innerHTML = `<div><b>${v}%</b><span>${n}<br>khoảng ${Math.round(D.total * v / 100).toLocaleString('vi-VN')} mã</span></div>`; }
+}
+$$('#s-stats .dcard').forEach(card => {
+  card.addEventListener('mouseover', e => { const t = e.target.closest('[data-i]'); if (t) donutHot(card, +t.dataset.i); });
+  card.addEventListener('focusin', e => { const t = e.target.closest('[data-i]'); if (t) donutHot(card, +t.dataset.i); });
+  card.addEventListener('mouseleave', () => donutHot(card, null));
+});
+
+/* ================= Điều hướng ================= */
+const slides = $$('.slide'), N = slides.length;
+const onEnter = {
+  's-prob': () => showProblem(0),
+  's-need': needDraw,
+  's-stats': donutDraw,
+  's-eco': () => showEco(0),
+  's-trace': () => { trReset(); $('#tr-next span').textContent = 'Bước tiếp theo'; },
+};
+const ticks = $('#ticks'), ovg = $('#ov-grid');
+slides.forEach((s, i) => {
+  ticks.insertAdjacentHTML('beforeend', `<button aria-label="Slide ${i+1}: ${s.dataset.title}" title="${s.dataset.title}"></button>`);
+  ovg.insertAdjacentHTML('beforeend', `<button data-i="${i}"><b>${String(i+1).padStart(2,'0')}</b><span>${s.dataset.title}</span></button>`);
+});
+let cur = -1, lastPt = null;
+function go(i, origin){
+  i = Math.max(0, Math.min(N - 1, i)); if (i === cur) return;
+  const prev = slides[cur];
+  slides.forEach(s => s.classList.remove('leaving'));
+  if (prev){ prev.classList.remove('active', 'shown'); prev.classList.add('leaving'); setTimeout(() => prev.classList.remove('leaving'), 950); }
+  const s = slides[i];
+  const o = origin || (cur < i ? { x: 100, y: 50 } : { x: 0, y: 50 });
+  s.style.setProperty('--ox', o.x + '%'); s.style.setProperty('--oy', o.y + '%');
+  s.classList.remove('shown'); void s.offsetWidth;
+  s.classList.add('active');
+  requestAnimationFrame(() => s.classList.add('shown'));
+  cur = i;
+  stopSop();
+  if (onEnter[s.id]) onEnter[s.id]();
+  $$('button', ticks).forEach((b, j) => { b.classList.toggle('on', j === i); b.setAttribute('aria-current', j === i ? 'step' : 'false'); });
+  $$('button', ovg).forEach((b, j) => b.classList.toggle('on', j === i));
+  $('#count').textContent = `${String(i+1).padStart(2,'0')} / ${N}`;
+  $('#bar').classList.toggle('giấy-bar', s.classList.contains('giấy'));
+  $('#prev').disabled = i === 0; $('#next').disabled = i === N - 1;
+  history.replaceState(null, '', '#' + (i + 1));
+}
+$('#prev').onclick = () => go(cur - 1);
+$('#next').onclick = () => go(cur + 1);
+ticks.addEventListener('click', e => { const b = e.target.closest('button'); if (b) go($$('button', ticks).indexOf(b), { x: 50, y: 100 }); });
+const ov = $('#overview');
+const toggleOv = (f) => { ov.classList.toggle('open', f); if (ov.classList.contains('open')) $('button.on', ovg)?.focus(); };
+$('#ov-btn').onclick = () => toggleOv();
+ovg.addEventListener('click', e => { const b = e.target.closest('button'); if (b){ toggleOv(false); go(+b.dataset.i, { x: 50, y: 50 }); } });
+const fs = () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.();
+$('#fs-btn').onclick = fs;
+addEventListener('keydown', e => {
+  if (e.target.closest('input,textarea')) return;
+  const k = e.key;
+  if (k === 'Escape' && ov.classList.contains('open')) return toggleOv(false);
+  if (['ArrowRight','PageDown'].includes(k) || (k === ' ' && !e.target.closest('button'))){ e.preventDefault(); go(cur + 1); }
+  else if (['ArrowLeft','PageUp'].includes(k)){ e.preventDefault(); go(cur - 1); }
+  else if (k === 'Home') go(0);
+  else if (k === 'End') go(N - 1);
+  else if (k === 'o' || k === 'O') toggleOv();
+  else if (k === 'f' || k === 'F') fs();
+});
+// vuốt trên màn hình cảm ứng
+let tx = null;
+addEventListener('touchstart', e => tx = e.touches[0].clientX, { passive: true });
+addEventListener('touchend', e => { if (tx == null) return; const dx = e.changedTouches[0].clientX - tx; if (Math.abs(dx) > 60) go(cur + (dx < 0 ? 1 : -1)); tx = null; });
+
+// co giãn sân khấu theo cửa sổ + vị trí chuột cho trống đồng
+const stage = $('#stage');
+let scale = 1;
+function fit(){ scale = Math.min(innerWidth / 1600, innerHeight / 900); stage.style.transform = `translate(-50%,-50%) scale(${scale})`; }
+addEventListener('resize', fit); fit();
+addEventListener('pointermove', e => { mx = e.clientX / innerWidth - .5; my = e.clientY / innerHeight - .5; });
+
+const start = parseInt(location.hash.slice(1)) - 1;
+go(isNaN(start) ? 0 : start, { x: 50, y: 50 });
+})();
+</script>
+</body>
+</html>
